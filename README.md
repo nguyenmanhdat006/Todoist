@@ -71,6 +71,7 @@ Bản chạy thật: <https://todoist-website-omega.vercel.app>
 - **Kết bạn qua email**: người nhận thấy lời mời trong chuông thông báo và chấp nhận hoặc từ chối ngay tại đó; người gửi được báo kết quả.
 - **Dự án** có host; thành viên đến từ các **nhóm (team)** được gắn vào dự án. **Mỗi dự án nhiều bảng**; dự án cá nhân chỉ có mình bạn.
 - **Nhóm (team)**: chủ nhóm thêm bạn bè vào nhóm, host dự án gắn nhóm vào dự án. Thêm hay bớt người trong nhóm thì quyền vào mọi dự án dùng nhóm đó đổi theo. Việc đơn lẻ vẫn giao được cho từng thành viên của dự án.
+- **Thời khóa biểu** (phân hệ thứ ba): lịch học và ca làm lặp hằng tuần (chọn thứ, khoảng ngày, tuần chẵn / lẻ), lịch thi một buổi, xem trên lưới tuần. App báo ngay khi ca làm trùng giờ học, giờ thi hoặc ca khác, và tô các khoảng **giờ trống** (đã trừ thời gian di chuyển, trong khung giờ bạn có thể làm) để bấm vào là đăng ký ca làm đúng giờ đó. Kèm thống kê giờ học, giờ làm, số buổi thi và lịch thi sắp tới.
 - **Thanh bên cố định** bên trái: Trang chủ, Danh sách, Lịch, các dự án cùng bảng, và mục **Nhóm** xổ ra **Đội ngũ** (nhóm mình tạo và nhóm mình tham gia) và **Mọi người** (bạn bè và thành viên các nhóm, tìm và lọc theo nhóm, thêm người bằng email); thu gọn bằng nút trên thanh trên cùng (màn hình hẹp thì mở dạng ngăn kéo).
 - **Ticket** có mã dạng `KEY-12`, người tạo và người phụ trách; avatar tròn ở góc thẻ cho biết ai đang làm.
 - Người được thêm vào dự án nhận thông báo và có chấm đỏ ở thanh bên.
@@ -183,6 +184,7 @@ Các migration nằm trong `db/migrations/` và chạy theo thứ tự tên file
 | `011_avatars` | ảnh đại diện của người dùng |
 | `012_project_links` | liên kết tài liệu / báo cáo của dự án (tab Tài liệu, Báo cáo) |
 | `013_board_backups` | một file sao lưu cho mỗi bảng, ghi đè khi dữ liệu đổi (tab Sao lưu) |
+| `015_timetable` | thời khóa biểu cá nhân: lịch học, lịch thi, ca làm (lặp hằng tuần, tuần chẵn / lẻ) |
 | `014_teams` | nhóm (team), thành viên nhóm, gắn nhóm vào dự án; dự án nhóm đang có thành viên lẻ được tự tạo nhóm "<tên dự án> team" |
 
 Admin đầu tiên được đặt ngay trong migration `007`; sau đó admin đổi vai trò người khác trong trang quản lý.
@@ -219,6 +221,8 @@ Admin đầu tiên được đặt ngay trong migration `007`; sau đó admin đ
 | PATCH / DELETE | `/api/teams/:id` | đổi tên / xoá nhóm (chủ nhóm) |
 | POST / DELETE | `/api/teams/:id/members`, `/api/teams/:id/members/:userId` | chủ nhóm thêm (phải là bạn) / bớt thành viên; thành viên tự rời nhóm |
 | POST / DELETE | `/api/projects/:id/teams`, `/api/projects/:id/teams/:teamId` | host gắn / gỡ nhóm khỏi dự án (chỉ gắn nhóm mình thuộc về) |
+| GET / POST | `/api/timetable` | thời khóa biểu của tôi / thêm lịch học, lịch thi, ca làm |
+| PATCH / DELETE | `/api/timetable/:id` | sửa / xoá một mục (chỉ chủ sở hữu) |
 | POST | `/api/projects/:id/leave` | thành viên rời dự án (rời các nhóm gắn vào dự án) |
 | POST / PATCH / DELETE | `/api/projects/:id/boards`, `/api/boards/:id` | tạo bảng trong dự án (thành viên), đổi tên / xoá (host) |
 | GET | `/api/tasks/:taskId/activity?board=` | lịch sử thay đổi và bình luận của một việc (cần quyền truy cập bảng) |

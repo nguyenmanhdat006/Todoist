@@ -1,0 +1,183 @@
+/**
+ * Thời khóa biểu: tính các buổi trong một khoảng ngày, tìm chỗ trùng giờ và giờ trống để đăng ký ca làm.
+ * Ngày dạng "YYYY-MM-DD", giờ dạng "HH:MM" (giờ địa phương). Tính trên lịch UTC để không lệch vì múi giờ.
+ */
+
+export type TtKind = 'class' | 'exam' | 'work';
+export type TtParity = 'all' | 'odd' | 'even';
+
+export interface TtEntry {
+  id: string;
+  kind: TtKind;
+  title: string;
+  location: string;
+  note: string;
+  repeat: boolean;
+  /** 0 = thứ Hai … 6 = Chủ nhật */
+  weekdays: number[];
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  parity: TtParity;
+}
+
+export type TtDraft = Omit<TtEntry, 'id'>;
+
+/** Một buổi cụ thể của một mục (start, end tính bằng phút từ 0:00) */
+export interface Occ {
+  key: string;
+  entry: TtEntry;
+  date: string;
+  start: number;
+  end: number;
+}
+
+export interface Conflict {
+  date: string;
+  a: Occ;
+  b: Occ;
+  /** Khoảng thời gian bị trùng */
+  from: number;
+  to: number;
+}
+
+export interface Slot {
+  start: number;
+  end: number;
+}
+
+export const KINDS: TtKind[] = ['class', 'exam', 'work'];
+
+export const toMin = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+export const fromMin = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+/** 150 → "2h30", 120 → "2h" */
+export const fmtDur = (n: number) => `${Math.floor(n / 60)}h${n % 60 ? String(n % 60).padStart(2, '0') : ''}`;
+
+const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
+const fromDayNo = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+
+export const addDays = (iso: string, n: number) => fromDayNo(dayNo(iso) + n);
+/** 0 = thứ Hai … 6 = Chủ nhật */
+export const weekday = (iso: string) => (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
+export const mondayOf = (iso: string) => addDays(iso, -weekday(iso));
+export const daysBetween = (a: string, b: string) => dayNo(b) - dayNo(a);
+
+/** Tuần thứ mấy kể từ tuần chứa ngày bắt đầu (tuần đầu là 1) */
+export const weekIndex = (start: string, iso: string) => Math.floor(daysBetween(mondayOf(start), mondayOf(iso)) / 7) + 1;
+
+export function occursOn(e: TtDraft, iso: string): boolean {
+  if (iso < e.startDate || iso > e.endDate) return false;
+  if (!e.repeat) return iso === e.startDate;
+  if (!e.weekdays.includes(weekday(iso))) return false;
+  if (e.parity === 'all') return true;
+  const odd = weekIndex(e.startDate, iso) % 2 === 1;
+  return e.parity === 'odd' ? odd : !odd;
+}
+
+/** Mọi buổi của các mục trong khoảng [from, to] (tối đa ~1 năm) */
+export function occurrences(entries: TtEntry[], from: string, to: string): Occ[] {
+  const out: Occ[] = [];
+  const n = Math.min(daysBetween(from, to), 400);
+  for (let i = 0; i <= n; i++) {
+    const date = addDays(from, i);
+    for (const e of entries)
+      if (occursOn(e, date)) out.push({ key: `${e.id}@${date}`, entry: e, date, start: toMin(e.startTime), end: toMin(e.endTime) });
+  }
+  return out;
+}
+
+/**
+ * Hai buổi trùng giờ có phải là vấn đề không: ca làm đè lên giờ học, giờ thi hoặc ca làm khác.
+ * Giờ học trùng giờ thi thì không tính (tuần thi thường nghỉ học).
+ */
+export const clashes = (a: TtKind, b: TtKind) => a === 'work' || b === 'work';
+
+export function findConflicts(occs: Occ[]): Conflict[] {
+  const byDate = new Map<string, Occ[]>();
+  for (const o of occs) byDate.set(o.date, [...(byDate.get(o.date) ?? []), o]);
+  const out: Conflict[] = [];
+  for (const [date, list] of byDate) {
+    list.sort((x, y) => x.start - y.start);
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (b.start >= a.end) break;
+        if (a.entry.id === b.entry.id || !clashes(a.entry.kind, b.entry.kind)) continue;
+        out.push({ date, a, b, from: Math.max(a.start, b.start), to: Math.min(a.end, b.end) });
+      }
+  }
+  return out.sort((x, y) => (x.date === y.date ? x.from - y.from : x.date < y.date ? -1 : 1));
+}
+
+/**
+ * Giờ trống trong một ngày để đi làm: nằm trong khung [from, to], không đụng buổi nào (chừa thêm `buffer` phút
+ * trước và sau mỗi buổi để di chuyển), và dài ít nhất `minLen` phút.
+ */
+export function freeSlots(dayOccs: Occ[], from: number, to: number, minLen: number, buffer = 0): Slot[] {
+  const busy = dayOccs
+    .map((o) => ({ start: Math.max(from, o.start - buffer), end: Math.min(to, o.end + buffer) }))
+    .filter((x) => x.end > x.start)
+    .sort((x, y) => x.start - y.start);
+  const out: Slot[] = [];
+  let cur = from;
+  for (const b of busy) {
+    if (b.start - cur >= minLen) out.push({ start: cur, end: b.start });
+    cur = Math.max(cur, b.end);
+  }
+  if (to - cur >= minLen) out.push({ start: cur, end: to });
+  return out;
+}
+
+/** Xếp các buổi chồng giờ trong một ngày thành các làn cạnh nhau (như lịch Google) */
+export function layoutDay(dayOccs: Occ[]): Map<string, { lane: number; lanes: number }> {
+  const sorted = [...dayOccs].sort((x, y) => x.start - y.start || y.end - x.end);
+  const out = new Map<string, { lane: number; lanes: number }>();
+  let cluster: Occ[] = [];
+  let laneEnds: number[] = [];
+  let clusterEnd = -1;
+  const flush = () => {
+    for (const o of cluster) out.get(o.key)!.lanes = laneEnds.length;
+    cluster = [];
+    laneEnds = [];
+  };
+  for (const o of sorted) {
+    if (o.start >= clusterEnd) flush();
+    let lane = laneEnds.findIndex((end) => end <= o.start);
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(o.end);
+    } else laneEnds[lane] = o.end;
+    out.set(o.key, { lane, lanes: 1 });
+    cluster.push(o);
+    clusterEnd = Math.max(clusterEnd, o.end);
+  }
+  flush();
+  return out;
+}
+
+/** Số phút theo từng loại và số buổi thi */
+export function stats(occs: Occ[]) {
+  const minutes: Record<TtKind, number> = { class: 0, exam: 0, work: 0 };
+  let exams = 0;
+  for (const o of occs) {
+    minutes[o.entry.kind] += o.end - o.start;
+    if (o.entry.kind === 'exam') exams++;
+  }
+  return { minutes, exams };
+}
+
+/** Chỗ trùng của một mục đang soạn với các mục khác, trên mọi buổi của nó (dùng cho cảnh báo trong hộp thoại) */
+export function draftConflicts(draft: TtDraft, others: TtEntry[], selfId = '__draft__'): Conflict[] {
+  const self: TtEntry = { ...draft, id: selfId };
+  const rest = others.filter((e) => e.id !== selfId);
+  const mine = occurrences([self], draft.startDate, draft.endDate);
+  const dates = new Set(mine.map((o) => o.date));
+  if (!dates.size) return [];
+  const theirs = occurrences(rest, draft.startDate, draft.endDate).filter((o) => dates.has(o.date));
+  return findConflicts([...mine, ...theirs]).filter((c) => c.a.entry.id === selfId || c.b.entry.id === selfId);
+}

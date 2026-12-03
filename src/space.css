@@ -268,3 +268,7 @@
 .mod-name { flex: 1; }
 .mod-live { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; color: var(--blue); }
 @media (max-width: 760px) { .mod-trigger .scope-caret { display: none; } }
+
+/* thẻ phân hệ Thời khóa biểu */
+.home-card.is-tt { --c: #8b5cf6; }
+.home-card .home-meta.is-bad { color: var(--danger); }

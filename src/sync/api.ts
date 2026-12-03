@@ -1,3 +1,4 @@
+import type { TtDraft, TtEntry } from '../timetable/model';
 import { trackStart } from './activity';
 /** Gọi API (/api/*). Lỗi được chuẩn hoá thành ApiError để màn hình hiển thị đúng thông báo. */
 import type { ExportColumn, ExportFile, ExportTask } from '../data/exchange';
@@ -242,6 +243,10 @@ export const api = {
   detachTeam: (projectId: string, teamId: string) =>
     call<{ project: ProjectInfo; members: Member[]; teams: ProjectTeam[] }>('DELETE', `/api/projects/${projectId}/teams/${teamId}`),
   leaveProject: (id: string) => call<{ ok: true }>('POST', `/api/projects/${id}/leave`),
+  timetable: () => call<{ entries: TtEntry[] }>('GET', '/api/timetable'),
+  addTimetable: (e: TtDraft) => call<{ entries: TtEntry[] }>('POST', '/api/timetable', e),
+  updateTimetable: (id: string, e: TtDraft) => call<{ entries: TtEntry[] }>('PATCH', `/api/timetable/${id}`, e),
+  deleteTimetable: (id: string) => call<{ entries: TtEntry[] }>('DELETE', `/api/timetable/${id}`),
   projectLinks: (id: string) => call<{ links: ProjectLink[] }>('GET', `/api/projects/${id}/links`),
   addLink: (id: string, kind: 'doc' | 'report', url: string, title: string) =>
     call<{ link: ProjectLink }>('POST', `/api/projects/${id}/links`, { kind, url, title }),

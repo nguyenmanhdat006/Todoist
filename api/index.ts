@@ -25,6 +25,7 @@ import { addComment, deleteComment, editComment, listActivity } from './_lib/act
 import { readBoard, writeBoard } from './_lib/board.js';
 import { backupBoard, backupFileName, getBackupFile, listProjectBackups, readReason } from './_lib/backup.js';
 import { readOverview } from './_lib/overview.js';
+import { createEntry, deleteEntry, listTimetable, updateEntry } from './_lib/timetable.js';
 import { db } from './_lib/db.js';
 import {
   acceptFriend,
@@ -646,6 +647,40 @@ app.post(
   route(async (req, res) => {
     await leaveProject(req.user!.id, requireUuid(req.params.id));
     res.json({ ok: true });
+  }),
+);
+
+/* ---------- thời khóa biểu cá nhân (lịch học, lịch thi, ca làm) ---------- */
+
+app.get(
+  '/api/timetable',
+  requireUser,
+  route(async (req, res) => {
+    res.json({ entries: await listTimetable(req.user!.id) });
+  }),
+);
+
+app.post(
+  '/api/timetable',
+  requireUser,
+  route(async (req, res) => {
+    res.status(201).json({ entries: await createEntry(req.user!.id, req.body) });
+  }),
+);
+
+app.patch(
+  '/api/timetable/:id',
+  requireUser,
+  route(async (req, res) => {
+    res.json({ entries: await updateEntry(req.user!.id, requireUuid(req.params.id), req.body) });
+  }),
+);
+
+app.delete(
+  '/api/timetable/:id',
+  requireUser,
+  route(async (req, res) => {
+    res.json({ entries: await deleteEntry(req.user!.id, requireUuid(req.params.id)) });
   }),
 );
 

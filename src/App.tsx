@@ -31,6 +31,7 @@ import { LinksView } from './space/Links';
 import { BackupView } from './space/Backup';
 import { PeoplePage } from './people/PeoplePage';
 import { TeamsPage } from './people/TeamsPage';
+import { TimetablePage } from './timetable/TimetablePage';
 import { SaveStatus } from './components/SaveStatus';
 import { switchBoard, useSession } from './sync/session';
 import { loadOverview, useOverview, useScopedEntries } from './sync/overview';
@@ -354,7 +355,7 @@ export default function App() {
           </div>
           <HeroAside onOpenTask={(id) => setModal({ taskId: id, columnId: '' })} />
         </div>
-        ) : view === 'teams' || view === 'people' ? null : (
+        ) : view === 'teams' || view === 'people' || view === 'timetable' ? null : (
           <SpaceHeader title={projectName ?? t('page.title')} projectKey={spaceKey} view={view} onView={(v) => {
             // Đang ở một dự án mà mở tab tổng hợp từ tab khác thì xem đúng dự án đó (không nhảy sang "Tất cả")
             if (!aggregate && curProject && (v === 'summary' || v === 'list' || v === 'calendar' || v === 'timeline')) useOverview.getState().setScope(`p:${curProject.id}`);
@@ -488,6 +489,8 @@ export default function App() {
           <TeamsPage />
         ) : view === 'people' ? (
           <PeoplePage />
+        ) : view === 'timetable' ? (
+          <TimetablePage />
         ) : null}
         </div>
       </main>

@@ -406,10 +406,11 @@ function Sidebar({ onClose: closeNow, docked = false }: { onClose: () => void; d
     if (ids) void readNotices(ids);
   };
 
-  const nav: { v: 'home' | 'list' | 'calendar'; key: TKey; icon: ReactNode }[] = [
+  const nav: { v: 'home' | 'list' | 'calendar' | 'timetable'; key: TKey; icon: ReactNode }[] = [
     { v: 'home', key: 'nav.home', icon: <path d="M3 9.5L10 3.5l7 6M5 8.5V16h10V8.5M8.5 16v-4.5h3V16" strokeLinecap="round" strokeLinejoin="round" /> },
     { v: 'list', key: 'nav.list', icon: <path d="M3 5h14M3 10h14M3 15h14" strokeLinecap="round" /> },
     { v: 'calendar', key: 'nav.calendar', icon: <path d="M3 5h14v12H3zM3 8.5h14M7 3v3.5M13 3v3.5" strokeLinecap="round" /> },
+    { v: 'timetable', key: 'nav.timetable', icon: <path d="M3 4h14v13H3zM3 8h14M8 8v9M12.5 8v9M3 12.5h14" strokeLinecap="round" /> },
   ];
 
   const body = (

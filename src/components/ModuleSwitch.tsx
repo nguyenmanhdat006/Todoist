@@ -6,11 +6,12 @@ import { useBoard } from '../store/board';
 import type { ViewMode } from '../types';
 import { usePopover } from './Social';
 
-type Mod = 'home' | 'tasks' | 'focus';
+type Mod = 'home' | 'tasks' | 'timetable' | 'focus';
 
 const ICON: Record<Mod, React.ReactNode> = {
   home: <path d="M3.5 9.2L10 3.8l6.5 5.4V16h-4.2v-4.4H7.7V16H3.5z" />,
   tasks: <path d="M4 3.5h12v13H4zM7.2 8.2l1.4 1.4 2.6-2.8M7.2 13l1.4 1.4 2.6-2.8M13 8h1M13 13h1" />,
+  timetable: <path d="M3 4h14v13H3zM3 8h14M8 8v9M12.5 8v9M3 12.5h14" />,
   focus: <path d="M10 17.2a6.7 6.7 0 100-13.4 6.7 6.7 0 000 13.4zM10 6.8V10l2.2 1.6M8 1.8h4" />,
 };
 
@@ -40,9 +41,9 @@ export function ModuleSwitch() {
   }, [running]);
 
   const live = running ? fmtClock(Math.max(0, endsAt - now)) : status === 'paused' ? fmtClock(remaining) : null;
-  const current: Mod = view === 'home' ? 'home' : view === 'focus' ? 'focus' : 'tasks';
-  const target: Record<Mod, ViewMode> = { home: 'home', tasks: 'summary', focus: 'focus' };
-  const label: Record<Mod, string> = { home: t('nav.home'), tasks: t('home.tasks.title'), focus: t('nav.focus') };
+  const current: Mod = view === 'home' ? 'home' : view === 'focus' ? 'focus' : view === 'timetable' ? 'timetable' : 'tasks';
+  const target: Record<Mod, ViewMode> = { home: 'home', tasks: 'summary', timetable: 'timetable', focus: 'focus' };
+  const label: Record<Mod, string> = { home: t('nav.home'), tasks: t('home.tasks.title'), timetable: t('nav.timetable'), focus: t('nav.focus') };
   const go = (m: Mod) => {
     setOpen(false);
     if (m !== current) setView(target[m]);
@@ -69,7 +70,7 @@ export function ModuleSwitch() {
       </button>
       {open && (
         <div className="scope-panel mod-panel" role="menu" aria-label={t('module.switch')}>
-          {(['home', 'tasks', 'focus'] as Mod[]).map((m) => (
+          {(['home', 'tasks', 'timetable', 'focus'] as Mod[]).map((m) => (
             <button key={m} type="button" role="menuitem" className={`scope-opt${m === current ? ' on' : ''}`} onClick={() => go(m)}>
               <span className="scope-ico">
                 <Icon m={m} size={18} />
