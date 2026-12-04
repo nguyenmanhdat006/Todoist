@@ -867,6 +867,10 @@ button.stat-tile:disabled { cursor: default; }
 @keyframes tp-done { from { transform: scaleX(0.92); opacity: 1; } 60% { transform: scaleX(1); opacity: 1; } to { transform: scaleX(1); opacity: 0; } }
 
 .view-fade { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: view-in 0.3s ease-out both; }
+/* Trang dạng tài liệu: khung chung cuộn, nội dung cao tự nhiên, chân trang nằm cuối (trang ngắn thì sát đáy) */
+.view-fade.is-page { overflow-y: auto; }
+.view-fade.is-page > :is(.home, .sp-summary, .lk, .tt, .pg) { flex: none; min-height: auto; overflow: visible; }
+.view-fade.is-page > .app-footer { margin-top: auto; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
 
 .btn-spinner {

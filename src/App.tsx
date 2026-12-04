@@ -103,6 +103,8 @@ export default function App() {
   }, [board, switching, allTasks]);
   // Danh sách và Lịch hiển thị việc của mọi bảng; Bảng chỉ hiện bảng đang mở
   const scope = useOverview((s) => s.scope);
+  // Trang dạng tài liệu: cả trang cuộn, chân trang ở cuối nội dung. Bảng / Danh sách / Lịch / Dòng thời gian chiếm trọn màn hình nên không có chân trang
+  const pageView = view === 'home' || view === 'summary' || view === 'docs' || view === 'reports' || view === 'backup' || view === 'timetable' || view === 'teams' || view === 'people';
   const aggregate = view === 'home' || view === 'list' || view === 'calendar' || view === 'summary' || view === 'timeline';
   const setView = useBoard((s) => s.setView);
   // Tiêu đề trang: "Dự án · Bảng" khi đang ở bảng dự án
@@ -456,7 +458,7 @@ export default function App() {
       </div>
 
       <main className="main">
-        <div className="view-fade" key={`${view}:${switching ? 'loading' : board ?? 'me'}`}>
+        <div className={`view-fade${pageView && !switching ? ' is-page' : ''}`} key={`${view}:${switching ? 'loading' : board ?? 'me'}`}>
         {switching ? (
           <BoardSkeleton />
         ) : view === 'home' ? (
@@ -492,15 +494,17 @@ export default function App() {
         ) : view === 'timetable' ? (
           <TimetablePage />
         ) : null}
+        {/* Chân trang nằm ở cuối nội dung (cuộn xuống hết mới thấy), chỉ có ở các trang dạng tài liệu */}
+        {pageView && !switching && (
+          <footer className="app-footer">
+            <span className="app-footer-name">{t('app.name')}</span>
+            <span className="app-footer-copy">
+              © {new Date().getFullYear()} {t('app.name')} · {t('footer.rights')}
+            </span>
+          </footer>
+        )}
         </div>
       </main>
-
-      <footer className="app-footer">
-        <span className="app-footer-name">{t('app.name')}</span>
-        <span className="app-footer-copy">
-          © {new Date().getFullYear()} {t('app.name')} · {t('footer.rights')}
-        </span>
-      </footer>
       </div>
       </div>
 
