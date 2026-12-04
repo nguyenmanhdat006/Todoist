@@ -382,8 +382,11 @@ export function TimetablePage() {
 
       <div className="tt-main">
         <div className="tt-board">
-          {loaded && entries.length === 0 && !selecting && (
+          {loaded && entries.length === 0 && !selecting && !prefs.hideStart && (
             <div className="tt-start">
+              <button type="button" className="tt-start-x" aria-label={t('tt.empty.hide')} title={t('tt.empty.hide')} onClick={() => prefs.set({ hideStart: true })}>
+                ✕
+              </button>
               <span className="tt-start-ico" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="3.5" y="4.5" width="17" height="16" rx="3" />

@@ -63,10 +63,12 @@ export interface TtPrefs {
   show: Record<TtKind, boolean>;
   /** Xem theo tuần hay theo tháng */
   mode: 'week' | 'month';
+  /** Đã tắt thẻ hướng dẫn bắt đầu */
+  hideStart: boolean;
 }
 
 const PREFS_KEY = 'tm-tt';
-const DEFAULTS: TtPrefs = { from: '07:00', to: '22:00', minLen: 120, buffer: 30, showFree: true, show: { class: true, exam: true, work: true }, mode: 'week' };
+const DEFAULTS: TtPrefs = { from: '07:00', to: '22:00', minLen: 120, buffer: 30, showFree: true, show: { class: true, exam: true, work: true }, mode: 'week', hideStart: false };
 
 function readPrefs(): TtPrefs {
   try {
