@@ -65,6 +65,15 @@ export const addDays = (iso: string, n: number) => fromDayNo(dayNo(iso) + n);
 export const weekday = (iso: string) => (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
 export const mondayOf = (iso: string) => addDays(iso, -weekday(iso));
 export const daysBetween = (a: string, b: string) => dayNo(b) - dayNo(a);
+/** Ngày đầu tháng chứa iso (dạng YYYY-MM-01) */
+export const monthStart = (iso: string) => `${iso.slice(0, 8)}01`;
+/** Ngày đầu tháng sau / trước (n = 1 hoặc -1) */
+export function shiftMonth(first: string, n: number) {
+  const [y, m] = first.split('-').map(Number);
+  const k = y * 12 + (m - 1) + n;
+  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}-01`;
+}
+export const monthEnd = (first: string) => addDays(shiftMonth(first, 1), -1);
 
 /** Tuần thứ mấy kể từ tuần chứa ngày bắt đầu (tuần đầu là 1) */
 export const weekIndex = (start: string, iso: string) => Math.floor(daysBetween(mondayOf(start), mondayOf(iso)) / 7) + 1;

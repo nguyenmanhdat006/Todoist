@@ -12,9 +12,13 @@ import {
   freeSlots,
   fromMin,
   KINDS,
+  daysBetween,
   layoutDay,
+  monthEnd,
+  monthStart,
   mondayOf,
   occurrences,
+  shiftMonth,
   stats,
   toMin,
   type Occ,
@@ -41,6 +45,7 @@ export function TimetablePage() {
   const { entries, loaded } = useTimetable();
   const prefs = useTtPrefs();
   const [week, setWeek] = useState(() => mondayOf(todayISO()));
+  const [month, setMonth] = useState(() => monthStart(todayISO()));
   const [dialog, setDialog] = useState<DialogState>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(nowMinutes);
@@ -57,21 +62,36 @@ export function TimetablePage() {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const fmtDay = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(t.locale, o).format(new Date(`${iso}T00:00:00`));
 
-  // Mọi buổi trong tuần (để tính trùng lịch và giờ trống) và các buổi đang được hiện theo bộ lọc loại
-  const all = useMemo(() => occurrences(entries, days[0], days[6]), [entries, days]);
+  // Chế độ tháng: lưới đủ số tuần chứa cả tháng (bắt đầu từ thứ Hai)
+  const isMonth = prefs.mode === 'month';
+  const mEnd = monthEnd(month);
+  const range = useMemo(() => {
+    if (!isMonth) return days;
+    const start = mondayOf(month);
+    const rows = Math.ceil((daysBetween(start, mEnd) + 1) / 7);
+    return Array.from({ length: rows * 7 }, (_, i) => addDays(start, i));
+  }, [isMonth, days, month, mEnd]);
+  const inScope = (date: string) => !isMonth || (date >= month && date <= mEnd);
+
+  // Mọi buổi trong khoảng đang xem (để tính trùng lịch và giờ trống) và các buổi đang được hiện theo bộ lọc loại
+  const all = useMemo(() => occurrences(entries, range[0], range[range.length - 1]), [entries, range]);
   const shown = all.filter((o) => prefs.show[o.entry.kind]);
-  const conflicts = useMemo(() => findConflicts(all), [all]);
-  const clashKeys = useMemo(() => new Set(conflicts.flatMap((c) => [c.a.key, c.b.key])), [conflicts]);
-  const st = stats(all);
+  const allConflicts = useMemo(() => findConflicts(all), [all]);
+  const clashKeys = useMemo(() => new Set(allConflicts.flatMap((c) => [c.a.key, c.b.key])), [allConflicts]);
+  // Thống kê và danh sách trùng lịch: chỉ tính ngày thuộc tuần / tháng đang xem
+  const conflicts = allConflicts.filter((c) => inScope(c.date));
+  const clashDates = new Set(allConflicts.map((c) => c.date));
+  const st = stats(all.filter((o) => inScope(o.date)));
 
   const winFrom = toMin(prefs.from);
   const winTo = toMin(prefs.to) > winFrom ? toMin(prefs.to) : winFrom + 60;
   const free = useMemo(
-    () => days.map((date) => freeSlots(all.filter((o) => o.date === date), winFrom, winTo, prefs.minLen, prefs.buffer)),
-    [days, all, winFrom, winTo, prefs.minLen, prefs.buffer],
+    () => range.map((date) => freeSlots(all.filter((o) => o.date === date), winFrom, winTo, prefs.minLen, prefs.buffer)),
+    [range, all, winFrom, winTo, prefs.minLen, prefs.buffer],
   );
+  const freeMin = (i: number) => free[i].reduce((m, x) => m + x.end - x.start, 0);
   // Chỉ tính giờ trống từ hôm nay trở đi (ngày đã qua không đăng ký ca được nữa)
-  const freeTotal = free.reduce((n, list, i) => (days[i] < today ? n : n + list.reduce((m, x) => m + x.end - x.start, 0)), 0);
+  const freeTotal = range.reduce((n, date, i) => (date < today || !inScope(date) ? n : n + freeMin(i)), 0);
 
   // Khung giờ hiện trên lưới: đủ chứa khung đi làm và mọi buổi trong tuần
   const hStart = Math.max(0, Math.min(Math.floor(winFrom / 60), ...shown.map((o) => Math.floor(o.start / 60))));
@@ -89,7 +109,9 @@ export function TimetablePage() {
     [entries, today],
   );
 
-  const openNew = (kind: TtKind, date = days[0] < today && today <= days[6] ? today : days[0], times?: { start: string; end: string }) =>
+  const viewFrom = isMonth ? month : days[0];
+  const viewTo = isMonth ? mEnd : days[6];
+  const openNew = (kind: TtKind, date = viewFrom <= today && today <= viewTo ? today : viewFrom, times?: { start: string; end: string }) =>
     setDialog({ draft: newDraft(kind, date, times) });
   const openEdit = (e: TtEntry) => {
     const { id, ...draft } = e;
@@ -104,7 +126,23 @@ export function TimetablePage() {
   };
 
   const occLabel = (o: Occ) => `${o.entry.title} (${fromMin(o.start)}–${fromMin(o.end)})`;
-  const weekLabel = `${fmtDay(days[0], { day: '2-digit', month: '2-digit' })} – ${fmtDay(days[6], { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+  const weekLabel = isMonth
+    ? fmtDay(month, { month: 'long', year: 'numeric' })
+    : `${fmtDay(days[0], { day: '2-digit', month: '2-digit' })} – ${fmtDay(days[6], { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+  const isCurrent = isMonth ? month === monthStart(today) : week === mondayOf(today);
+  const step = (n: number) => (isMonth ? setMonth(shiftMonth(month, n)) : setWeek(addDays(week, 7 * n)));
+  const goToday = () => (isMonth ? setMonth(monthStart(today)) : setWeek(mondayOf(today)));
+  // Từ ô ngày trong chế độ tháng: mở tuần chứa ngày đó
+  const openWeekOf = (date: string) => {
+    setWeek(mondayOf(date));
+    prefs.set({ mode: 'week' });
+  };
+  const setMode = (mode: 'week' | 'month') => {
+    // Giữ đúng khoảng thời gian đang xem khi đổi chế độ
+    if (mode === 'month') setMonth(monthStart(week <= today && today <= addDays(week, 6) ? today : week));
+    else setWeek(mondayOf(month <= today && today <= mEnd ? today : month));
+    prefs.set({ mode });
+  };
 
   return (
     <div className="tt">
@@ -122,13 +160,33 @@ export function TimetablePage() {
 
       <div className="tt-bar">
         <div className="tt-nav">
-          <button type="button" className="icon-btn" aria-label={t('tt.prevWeek')} title={t('tt.prevWeek')} onClick={() => setWeek(addDays(week, -7))}>
+          <div className="tt-mode" role="group" aria-label={t('tt.view')}>
+            <button type="button" className={!isMonth ? 'on' : ''} aria-pressed={!isMonth} onClick={() => setMode('week')}>
+              {t('tt.view.week')}
+            </button>
+            <button type="button" className={isMonth ? 'on' : ''} aria-pressed={isMonth} onClick={() => setMode('month')}>
+              {t('tt.view.month')}
+            </button>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t(isMonth ? 'tt.prevMonth' : 'tt.prevWeek')}
+            title={t(isMonth ? 'tt.prevMonth' : 'tt.prevWeek')}
+            onClick={() => step(-1)}
+          >
             ‹
           </button>
-          <button type="button" className="btn ghost sm" disabled={week === mondayOf(today)} onClick={() => setWeek(mondayOf(today))}>
-            {t('tt.thisWeek')}
+          <button type="button" className="btn ghost sm" disabled={isCurrent} onClick={goToday}>
+            {t(isMonth ? 'tt.thisMonth' : 'tt.thisWeek')}
           </button>
-          <button type="button" className="icon-btn" aria-label={t('tt.nextWeek')} title={t('tt.nextWeek')} onClick={() => setWeek(addDays(week, 7))}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t(isMonth ? 'tt.nextMonth' : 'tt.nextWeek')}
+            title={t(isMonth ? 'tt.nextMonth' : 'tt.nextWeek')}
+            onClick={() => step(1)}
+          >
             ›
           </button>
           <strong className="tt-week">{weekLabel}</strong>
@@ -180,6 +238,70 @@ export function TimetablePage() {
       {loaded && entries.length === 0 && <p className="tt-empty">{t('tt.empty')}</p>}
 
       <div className="tt-main">
+        {isMonth ? (
+          <div className="tt-grid-wrap">
+            <div className="tt-month">
+              {range.slice(0, 7).map((date) => (
+                <div key={date} className="tt-mhead">
+                  {fmtDay(date, { weekday: 'short' })}
+                </div>
+              ))}
+              {range.map((date, i) => {
+                const occs = shown.filter((o) => o.date === date).sort((a, b) => a.start - b.start);
+                const out = date < month || date > mEnd;
+                const exam = occs.some((o) => o.entry.kind === 'exam');
+                const clash = clashDates.has(date);
+                const freeToday = date >= today && !out ? freeMin(i) : 0;
+                return (
+                  <div
+                    key={date}
+                    className={`tt-mcell${out ? ' is-out' : ''}${date === today ? ' is-today' : ''}${exam ? ' has-exam' : ''}${clash ? ' has-clash' : ''}`}
+                  >
+                    <div className="tt-mtop">
+                      <button type="button" className="tt-mday" title={t('tt.openWeek')} onClick={() => openWeekOf(date)}>
+                        {fmtDay(date, { day: 'numeric' })}
+                      </button>
+                      {clash && (
+                        <span className="tt-mflag" title={t('tt.clashTag')}>
+                          ⚠
+                        </span>
+                      )}
+                    </div>
+                    <div className="tt-mlist">
+                      {occs.slice(0, 3).map((o) => (
+                        <button
+                          key={o.key}
+                          type="button"
+                          className={`tt-mocc is-${o.entry.kind}${clashKeys.has(o.key) ? ' is-clash' : ''}`}
+                          title={`${t(KIND_KEY[o.entry.kind])}: ${occLabel(o)}${o.entry.location ? ` · ${o.entry.location}` : ''}`}
+                          onClick={() => openEdit(o.entry)}
+                        >
+                          <b>{fromMin(o.start)}</b>
+                          <span>{o.entry.title}</span>
+                        </button>
+                      ))}
+                      {occs.length > 3 && (
+                        <button type="button" className="tt-mmore" onClick={() => openWeekOf(date)}>
+                          {t('tt.more', { n: occs.length - 3 })}
+                        </button>
+                      )}
+                    </div>
+                    {prefs.showFree && freeToday > 0 && (
+                      <button
+                        type="button"
+                        className="tt-mfree"
+                        title={t('tt.free.add', { time: free[i].map((x) => `${fromMin(x.start)}–${fromMin(x.end)}`).join(', ') })}
+                        onClick={() => openNew('work', date, { start: fromMin(free[i][0].start), end: fromMin(free[i][0].end) })}
+                      >
+                        {t('tt.dayFree', { h: fmtDur(freeToday) })}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
         <div className="tt-grid-wrap">
           <div className="tt-grid" style={{ '--hour': `${HOUR}px` } as CSSProperties}>
             <div className="tt-corner" />
@@ -251,10 +373,11 @@ export function TimetablePage() {
             })}
           </div>
         </div>
+        )}
 
         <aside className="tt-side">
           <section className={`tt-panel${conflicts.length ? ' is-bad' : ''}`}>
-            <h2>{t('tt.clash.title')}</h2>
+            <h2>{t(isMonth ? 'tt.clash.titleMonth' : 'tt.clash.title')}</h2>
             {conflicts.length === 0 ? (
               <p className="tt-muted">{t('tt.clash.none')}</p>
             ) : (
@@ -277,6 +400,7 @@ export function TimetablePage() {
 
           <section className="tt-panel">
             <h2>{t('tt.free.title')}</h2>
+            {isMonth && <p className="tt-muted">{t('tt.free.monthHint')}</p>}
             <div className="tt-prefs">
               <label>
                 <span>{t('tt.free.window')}</span>
@@ -307,7 +431,8 @@ export function TimetablePage() {
                 </select>
               </label>
             </div>
-            <p className="tt-muted">{t('tt.free.hint')}</p>
+            {!isMonth && <p className="tt-muted">{t('tt.free.hint')}</p>}
+            {!isMonth && (
             <ul className="tt-freelist">
               {days.map((date, di) => (
                 <li key={date} className={date < today ? 'is-past' : ''}>
@@ -326,6 +451,7 @@ export function TimetablePage() {
                 </li>
               ))}
             </ul>
+            )}
           </section>
 
           <section className="tt-panel">

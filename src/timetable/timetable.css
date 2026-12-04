@@ -134,3 +134,42 @@
 
 @media (max-width: 1180px) { .tt-main { grid-template-columns: minmax(0, 1fr); } .tt-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
 @media (max-width: 720px) { .tt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tt-head h1 { font-size: 22px; } }
+
+/* chuyển Tuần / Tháng */
+.tt-mode { display: inline-flex; padding: 2px; margin-right: 6px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
+.tt-mode button { border: 0; background: none; padding: 5px 12px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: var(--fg-2); cursor: pointer; }
+.tt-mode button.on { background: color-mix(in srgb, var(--blue) 15%, transparent); color: var(--blue); }
+.tt-week { display: inline-block; }
+.tt-week::first-letter { text-transform: uppercase; }
+
+/* lưới tháng */
+.tt-month { display: grid; grid-template-columns: repeat(7, minmax(108px, 1fr)); min-width: 760px; }
+.tt-mhead { padding: 8px 10px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: capitalize; border-bottom: 1px solid var(--line-strong); }
+.tt-mcell { position: relative; min-height: 116px; display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 7px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tt-mcell:nth-child(7n) { border-right: 0; }
+.tt-mcell.is-out { background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.tt-mcell.is-out > * { opacity: 0.45; }
+.tt-mcell.is-today { background: color-mix(in srgb, var(--blue) 7%, transparent); }
+.tt-mcell.has-exam { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tt-exam) 55%, transparent); }
+.tt-mcell.has-clash { background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.tt-mtop { display: flex; align-items: center; justify-content: space-between; }
+.tt-mday { min-width: 26px; height: 26px; padding: 0 6px; border: 0; border-radius: 99px; background: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--fg); cursor: pointer; }
+.tt-mday:hover { background: var(--surface-2); }
+.tt-mcell.is-today .tt-mday { background: var(--blue); color: #fff; }
+.tt-mflag { font-size: 13px; color: var(--danger); }
+.tt-mlist { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tt-mocc {
+  display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 6px; border: 0; border-left: 3px solid var(--k); border-radius: 5px;
+  background: color-mix(in srgb, var(--k) 16%, transparent); font: inherit; font-size: 11.5px; color: var(--fg); text-align: left; cursor: pointer;
+}
+.tt-mocc b { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--k) 70%, var(--fg)); }
+.tt-mocc span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-mocc:hover { background: color-mix(in srgb, var(--k) 26%, transparent); }
+.tt-mocc.is-clash { box-shadow: inset 0 0 0 1px var(--danger); }
+.tt-mmore { align-self: flex-start; padding: 1px 6px; border: 0; border-radius: 5px; background: none; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.tt-mmore:hover { color: var(--fg); background: var(--surface-2); }
+.tt-mfree {
+  margin-top: auto; align-self: flex-start; padding: 1px 7px; border: 1px dashed color-mix(in srgb, var(--tt-free) 55%, transparent); border-radius: 99px;
+  background: color-mix(in srgb, var(--tt-free) 9%, transparent); font: inherit; font-size: 11px; font-weight: 600; color: color-mix(in srgb, var(--tt-free) 75%, var(--fg)); cursor: pointer;
+}
+.tt-mfree:hover { border-style: solid; }
