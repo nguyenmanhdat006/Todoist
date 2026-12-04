@@ -190,3 +190,63 @@ export function draftConflicts(draft: TtDraft, others: TtEntry[], selfId = '__dr
   const theirs = occurrences(rest, draft.startDate, draft.endDate).filter((o) => dates.has(o.date));
   return findConflicts([...mine, ...theirs]).filter((c) => c.a.entry.id === selfId || c.b.entry.id === selfId);
 }
+
+/* ---------- chọn khung giờ bằng ô trên lưới ---------- */
+
+/** Một ô chọn trên lưới: "YYYY-MM-DD|phút bắt đầu" */
+export const cellKey = (date: string, min: number) => `${date}|${min}`;
+
+export interface Run {
+  date: string;
+  start: number;
+  end: number;
+}
+
+/** Gom các ô liền nhau trong cùng ngày thành từng khung giờ (ô dài `step` phút; giờ kết thúc tối đa 23:59) */
+export function groupRuns(keys: Iterable<string>, step = 30): Run[] {
+  const byDate = new Map<string, number[]>();
+  for (const k of keys) {
+    const [date, m] = k.split('|');
+    byDate.set(date, [...(byDate.get(date) ?? []), Number(m)]);
+  }
+  const out: Run[] = [];
+  for (const date of [...byDate.keys()].sort()) {
+    const mins = [...new Set(byDate.get(date))].sort((a, b) => a - b);
+    let start = mins[0];
+    let prev = mins[0];
+    for (const m of mins.slice(1)) {
+      if (m !== prev + step) {
+        out.push({ date, start, end: Math.min(prev + step, 24 * 60 - 1) });
+        start = m;
+      }
+      prev = m;
+    }
+    out.push({ date, start, end: Math.min(prev + step, 24 * 60 - 1) });
+  }
+  return out;
+}
+
+/**
+ * Biến các khung đã chọn thành các mục để lưu.
+ * Không lặp: mỗi khung một buổi. Lặp hằng tuần: các khung cùng giờ được gộp thành một lịch lặp vào các thứ đó,
+ * bắt đầu từ ngày sớm nhất, kéo dài tới `until`.
+ */
+export function runsToDrafts(runs: Run[], base: Pick<TtDraft, 'kind' | 'title' | 'location' | 'note'>, repeat: boolean, until: string): TtDraft[] {
+  if (!repeat)
+    return runs.map((r) => ({ ...base, repeat: false, weekdays: [weekday(r.date)], startDate: r.date, endDate: r.date, startTime: fromMin(r.start), endTime: fromMin(r.end), parity: 'all' }));
+  const groups = new Map<string, Run[]>();
+  for (const r of runs) groups.set(`${r.start}-${r.end}`, [...(groups.get(`${r.start}-${r.end}`) ?? []), r]);
+  return [...groups.values()].map((list) => {
+    const startDate = list.map((r) => r.date).sort()[0];
+    return {
+      ...base,
+      repeat: true,
+      weekdays: [...new Set(list.map((r) => weekday(r.date)))].sort(),
+      startDate,
+      endDate: until < startDate ? startDate : until,
+      startTime: fromMin(list[0].start),
+      endTime: fromMin(list[0].end),
+      parity: 'all',
+    };
+  });
+}

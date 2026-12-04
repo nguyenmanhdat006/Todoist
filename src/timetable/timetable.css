@@ -173,3 +173,22 @@
   background: color-mix(in srgb, var(--tt-free) 9%, transparent); font: inherit; font-size: 11px; font-weight: 600; color: color-mix(in srgb, var(--tt-free) 75%, var(--fg)); cursor: pointer;
 }
 .tt-mfree:hover { border-style: solid; }
+
+/* chế độ chọn khung giờ */
+.tt .btn.tt-select-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 99px; background: var(--surface); color: var(--fg); font-weight: 600; }
+.tt .btn.tt-select-btn.on { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, var(--surface)); color: var(--blue); }
+.tt-selbar {
+  position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--line-strong)); background: color-mix(in srgb, var(--blue) 10%, var(--surface)); box-shadow: var(--shadow);
+}
+.tt-selbar > span { flex: 1; min-width: 200px; font-size: 13.5px; font-weight: 600; }
+.tt-grid.is-selecting { user-select: none; -webkit-user-select: none; }
+.tt-grid.is-selecting .tt-col { cursor: cell; touch-action: none; }
+.tt-cells { position: absolute; inset: 0; z-index: 4; }
+.tt-cell { position: absolute; left: 0; right: 0; cursor: cell; }
+.tt-cell.is-half { border-top: 1px dashed color-mix(in srgb, var(--fg) 9%, transparent); }
+.tt-cell:hover { background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.tt-cell.on { background: color-mix(in srgb, var(--blue) 42%, transparent); box-shadow: inset 3px 0 0 var(--blue); }
+.tt-runs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-run { padding: 3px 10px; border-radius: 99px; background: color-mix(in srgb, var(--blue) 13%, transparent); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tt-run b { font-weight: 700; text-transform: capitalize; }

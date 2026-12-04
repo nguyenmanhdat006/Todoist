@@ -1,13 +1,16 @@
 /**
  * Trang Thời khóa biểu: lưới tuần gồm lịch học, lịch thi, ca làm; báo trùng giờ; gợi ý giờ trống để đăng ký ca làm.
  */
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { useT, type TKey } from '../i18n';
 import { todayISO } from '../utils';
 import { EntryDialog, newDraft } from './EntryDialog';
+import { SlotsDialog } from './SlotsDialog';
 import {
   addDays,
+  cellKey,
   findConflicts,
+  groupRuns,
   fmtDur,
   freeSlots,
   fromMin,
@@ -47,6 +50,14 @@ export function TimetablePage() {
   const [week, setWeek] = useState(() => mondayOf(todayISO()));
   const [month, setMonth] = useState(() => monthStart(todayISO()));
   const [dialog, setDialog] = useState<DialogState>(null);
+  // Chế độ chọn khung giờ: bấm / kéo trên các ô 30 phút, rồi Xác nhận để điền thông tin
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [slotsOpen, setSlotsOpen] = useState(false);
+  /** Đang kéo chọn: ô bắt đầu, tô thêm hay bỏ chọn, và các ô đã chọn trước lúc kéo */
+  const drag = useRef<{ day: number; min: number; add: boolean; base: Set<string> } | null>(null);
+  /** Vùng cuộn của trang, để tự cuộn khi kéo chọn gần mép */
+  const scroller = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(nowMinutes);
   const today = todayISO();
@@ -58,6 +69,26 @@ export function TimetablePage() {
     const id = setInterval(() => setNow(nowMinutes()), 60_000);
     return () => clearInterval(id);
   }, []);
+  useEffect(() => {
+    if (!selecting) return;
+    const up = () => {
+      drag.current = null;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !slotsOpen) {
+        setSelecting(false);
+        setPicked(new Set());
+      }
+    };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('keydown', key);
+    };
+  }, [selecting, slotsOpen]);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const fmtDay = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(t.locale, o).format(new Date(`${iso}T00:00:00`));
@@ -144,8 +175,63 @@ export function TimetablePage() {
     prefs.set({ mode });
   };
 
+  const runs = useMemo(() => groupRuns(picked), [picked]);
+  const startSelect = () => {
+    if (isMonth) setMode('week');
+    setPicked(new Set());
+    setSelecting(true);
+  };
+  const stopSelect = () => {
+    setSelecting(false);
+    setPicked(new Set());
+    drag.current = null;
+  };
+  const cellAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-cell]')?.dataset.cell ?? null;
+  const parseCell = (key: string) => {
+    const [date, m] = key.split('|');
+    return { day: days.indexOf(date), min: Number(m) };
+  };
+  // Chọn theo vùng chữ nhật từ ô bắt đầu tới ô đang trỏ: kéo dọc là một khoảng giờ, kéo chéo là cùng khung giờ ở nhiều ngày
+  const applyRect = (day: number, min: number) => {
+    const g = drag.current;
+    if (!g || day < 0) return;
+    const next = new Set(g.base);
+    for (let d = Math.min(day, g.day); d <= Math.max(day, g.day); d++)
+      for (let m = Math.min(min, g.min); m <= Math.max(min, g.min); m += 30) {
+        const k = cellKey(days[d], m);
+        if (g.add) next.add(k);
+        else next.delete(k);
+      }
+    setPicked(next);
+  };
+  // Bấm vào ô: chọn / bỏ chọn ô đó; giữ và kéo để chọn cả vùng (cả chuột lẫn cảm ứng)
+  const onCellDown = (e: PointerEvent<HTMLDivElement>) => {
+    const key = (e.target as HTMLElement).closest<HTMLElement>('[data-cell]')?.dataset.cell;
+    if (!key) return;
+    e.preventDefault();
+    // Giữ nhận sự kiện kéo kể cả khi con trỏ ra ngoài lưới (để tự cuộn)
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const c = parseCell(key);
+    drag.current = { ...c, add: !picked.has(key), base: new Set(picked) };
+    applyRect(c.day, c.min);
+  };
+  const onCellMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    // Kéo tới gần mép trên / dưới vùng xem: tự cuộn để chọn tiếp
+    const box = scroller.current?.getBoundingClientRect();
+    if (box && scroller.current) {
+      if (e.clientY > box.bottom - 40) scroller.current.scrollTop += 16;
+      else if (e.clientY < box.top + 40) scroller.current.scrollTop -= 16;
+    }
+    const key = cellAt(e.clientX, e.clientY);
+    if (key) {
+      const c = parseCell(key);
+      applyRect(c.day, c.min);
+    }
+  };
+
   return (
-    <div className="tt">
+    <div className="tt" ref={scroller}>
       <div className="tt-head">
         <h1>{t('tt.title')}</h1>
         <div className="tt-add">
@@ -192,6 +278,12 @@ export function TimetablePage() {
           <strong className="tt-week">{weekLabel}</strong>
         </div>
         <div className="tt-filters">
+          <button type="button" className={`btn sm tt-select-btn${selecting ? ' on' : ''}`} aria-pressed={selecting} onClick={selecting ? stopSelect : startSelect}>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 11.5h4M11.5 9.5v4" />
+            </svg>
+            {t(selecting ? 'tt.select.cancel' : 'tt.select')}
+          </button>
           {KINDS.map((k) => (
             <button
               key={k}
@@ -236,6 +328,21 @@ export function TimetablePage() {
 
       {error && <p className="error">{error}</p>}
       {loaded && entries.length === 0 && <p className="tt-empty">{t('tt.empty')}</p>}
+
+      {selecting && (
+        <div className="tt-selbar" role="region" aria-label={t('tt.select')}>
+          <span>{picked.size ? t('tt.select.count', { n: runs.length, h: fmtDur(picked.size * 30) }) : t('tt.select.hint')}</span>
+          <button type="button" className="btn ghost sm" disabled={!picked.size} onClick={() => setPicked(new Set())}>
+            {t('tt.select.clear')}
+          </button>
+          <button type="button" className="btn ghost sm" onClick={stopSelect}>
+            {t('tt.select.cancel')}
+          </button>
+          <button type="button" className="btn primary sm" disabled={!picked.size} onClick={() => setSlotsOpen(true)}>
+            {t('tt.select.confirm')}
+          </button>
+        </div>
+      )}
 
       <div className="tt-main">
         {isMonth ? (
@@ -303,7 +410,12 @@ export function TimetablePage() {
           </div>
         ) : (
         <div className="tt-grid-wrap">
-          <div className="tt-grid" style={{ '--hour': `${HOUR}px` } as CSSProperties}>
+          <div
+            className={`tt-grid${selecting ? ' is-selecting' : ''}`}
+            style={{ '--hour': `${HOUR}px` } as CSSProperties}
+            onPointerDown={selecting ? onCellDown : undefined}
+            onPointerMove={selecting ? onCellMove : undefined}
+          >
             <div className="tt-corner" />
             {days.map((date) => (
               <div key={date} className={`tt-dayhead${date === today ? ' is-today' : ''}`}>
@@ -327,8 +439,8 @@ export function TimetablePage() {
                   key={date}
                   className={`tt-col${date === today ? ' is-today' : ''}`}
                   style={{ height: (hEnd - hStart) * HOUR }}
-                  onClick={(e) => onColumnClick(e, date)}
-                  title={t('tt.clickToAdd')}
+                  onClick={selecting ? undefined : (e) => onColumnClick(e, date)}
+                  title={selecting ? undefined : t('tt.clickToAdd')}
                 >
                   {prefs.showFree &&
                     date >= today &&
@@ -368,6 +480,23 @@ export function TimetablePage() {
                     );
                   })}
                   {date === today && now >= hStart * 60 && now <= hEnd * 60 && <div className="tt-now" style={{ top: top(now) }} aria-hidden="true" />}
+                  {selecting && (
+                    <div className="tt-cells">
+                      {Array.from({ length: (hEnd - hStart) * 2 }, (_, i) => {
+                        const m = hStart * 60 + i * 30;
+                        const k = cellKey(date, m);
+                        return (
+                          <div
+                            key={m}
+                            data-cell={k}
+                            className={`tt-cell${picked.has(k) ? ' on' : ''}${m % 60 ? ' is-half' : ''}`}
+                            style={{ top: (i * HOUR) / 2, height: HOUR / 2 }}
+                            title={`${fromMin(m)}–${fromMin(Math.min(m + 30, 24 * 60 - 1))}`}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -477,6 +606,16 @@ export function TimetablePage() {
         </aside>
       </div>
 
+      {slotsOpen && (
+        <SlotsDialog
+          runs={runs}
+          onClose={() => setSlotsOpen(false)}
+          onSaved={() => {
+            setSlotsOpen(false);
+            stopSelect();
+          }}
+        />
+      )}
       {dialog && <EntryDialog key={dialog.id ?? 'new'} initial={dialog.draft} id={dialog.id} onClose={() => setDialog(null)} />}
     </div>
   );
