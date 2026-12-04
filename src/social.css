@@ -338,3 +338,37 @@ button.pg-card:hover { border-color: var(--blue); transform: translateY(-2px); b
 .sidebar.is-docked .side-dot-count { height: 16px; min-width: 16px; font-size: 10px; }
 
 .btn.pg-outline { border: 1px solid var(--line-strong); background: var(--surface); }
+
+/* ---------- thanh bên cố định: ô màu dự án, nền đặc, chỉ một mục sáng ---------- */
+.dock { background: var(--surface); border-right: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); }
+.sidebar.is-docked { padding: 14px 10px 28px; }
+.sidebar.is-docked .side-item,
+.sidebar.is-docked .side-prow-main { min-height: 34px; padding: 0 8px; gap: 10px; font-size: 14px; color: var(--fg-2); }
+.sidebar.is-docked .side-prow-main { color: var(--fg); font-weight: 500; }
+.sidebar.is-docked .side-item svg, .sidebar.is-docked .side-prow-main svg { color: color-mix(in srgb, var(--fg) 55%, transparent); }
+.sidebar.is-docked .side-item.on { background: color-mix(in srgb, var(--blue) 11%, transparent); color: var(--fg); font-weight: 600; }
+.sidebar.is-docked .side-item.on svg { color: var(--blue); }
+.sidebar.is-docked .side-prow.is-current .side-prow-main { color: var(--fg); font-weight: 600; }
+.sidebar.is-docked .side-label { padding: 18px 8px 6px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
+/* mũi tên xổ xuống nhỏ và mờ, đậm lên khi rê chuột */
+.sidebar.is-docked .side-chevron { width: 10px; height: 10px; margin-right: -4px; opacity: 0.45; transition: transform 0.15s, opacity 0.15s; }
+.sidebar.is-docked .side-prow-main:hover .side-chevron { opacity: 0.9; }
+/* ô màu với mã dự án */
+.side-ptile {
+  flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px;
+  background: var(--pc); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: 0.02em; line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+/* danh sách bảng */
+.sidebar.is-docked .side-board-menu { margin: 2px 0 8px 23px; padding-left: 10px; border-left: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
+.sidebar.is-docked .side-board-menu .side-board { min-height: 32px; gap: 8px; padding: 0 8px; font-size: 13.5px; color: var(--fg-2); }
+.sidebar.is-docked .side-board-menu .side-board.on { background: color-mix(in srgb, var(--blue) 11%, transparent); color: var(--fg); font-weight: 600; }
+.sidebar.is-docked .side-board-menu .side-board.on .side-bicon { color: var(--blue); }
+.sidebar.is-docked .side-board-menu .side-newboard { color: var(--muted); font-size: 13px; }
+.side-bicon { flex: none; }
+/* mục Nhóm: cùng nhịp với dự án */
+.sidebar.is-docked .side-teams-head { color: var(--fg); }
+.sidebar.is-docked .side-sub { margin: 2px 0 8px 23px; padding-left: 10px; border-left: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
+.sidebar.is-docked .side-section.is-teams { margin-top: 6px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); }
+
+.sidebar.is-docked .side-board-menu .side-board.on .side-bicon { display: inline; }

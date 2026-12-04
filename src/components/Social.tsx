@@ -337,6 +337,18 @@ export function AppSidebar() {
   );
 }
 
+/** Màu ô vuông của dự án trên thanh bên, cố định theo id */
+const TILE_COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#6366f1'];
+/** Chữ trên ô: chữ cái đầu của hai từ đầu tiên (Cá nhân → CN), tên một từ thì lấy hai chữ đầu (demo → DE) */
+const tileText = (name: string) => {
+  const words = name.trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  const txt = words.length >= 2 ? words[0][0] + words[1][0] : (words[0] ?? '').slice(0, 2);
+  return txt.toUpperCase() || '·';
+};
+const tileColor = (id: string) => TILE_COLORS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TILE_COLORS.length];
+/** Các trang thuộc về một dự án: chỉ khi đang ở đây thì dự án / bảng đang mở mới được tô sáng trên thanh bên */
+const PROJECT_VIEWS = new Set(['summary', 'kanban', 'timeline', 'docs', 'reports', 'backup']);
+
 type DialogState =
   | { kind: 'createProject'; projectKind: 'personal' | 'team' }
   | { kind: 'createBoard'; projectId: string }
@@ -366,6 +378,7 @@ function Sidebar({ onClose: closeNow, docked = false }: { onClose: () => void; d
   // Mục Nhóm gập sẵn; chỉ mở khi bấm vào, hoặc khi đang ở trang Đội ngũ / Mọi người
   const [teamsOpen, setTeamsOpen] = useState(view === 'teams' || view === 'people');
   const activeBoardId = board ?? me?.id ?? '';
+  const inProject = PROJECT_VIEWS.has(view);
   const unreadByProject = new Map<string, string[]>();
   for (const n of notices)
     if (n.type === 'project_added' && !n.read && n.data.projectId)
@@ -522,19 +535,16 @@ function Sidebar({ onClose: closeNow, docked = false }: { onClose: () => void; d
               const isOpen = expanded.has(p.id);
               return (
                 <div key={p.id} className="side-project">
-                  <div className={`side-prow${p.id === current?.id ? ' is-current' : ''}`}>
+                  <div className={`side-prow${inProject && p.id === current?.id ? ' is-current' : ''}`}>
                     <button type="button" className="side-prow-main" aria-expanded={isOpen} onClick={() => toggleProject(p)} title={p.name}>
                       <svg className="side-chevron" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                         <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
-                        <path d="M2.5 5.5h5l1.6 1.8h8.4v8.2h-15z" />
-                      </svg>
+                      <span className="side-ptile" style={{ '--pc': tileColor(p.id) } as React.CSSProperties} aria-hidden="true">
+                        {tileText(p.name)}
+                      </span>
                       <span className="side-project-name">{p.name}</span>
                       {isNew && <span className="side-new" aria-label={t('side.newProjectBadge')} title={t('side.newProjectBadge')} />}
-                      {kind === 'team' && (
-                        <span className={`role-badge${p.role === 'host' ? ' is-host' : ''}`}>{p.role === 'host' ? t('social.host') : t('social.member')}</span>
-                      )}
                     </button>
                     <button
                       type="button"
@@ -558,11 +568,14 @@ function Sidebar({ onClose: closeNow, docked = false }: { onClose: () => void; d
                           type="button"
                           role="option"
                           aria-selected={b.id === activeBoardId}
-                          className={`side-item side-board${b.id === activeBoardId && view !== 'home' ? ' on' : ''}`}
+                          className={`side-item side-board${inProject && b.id === activeBoardId ? ' on' : ''}`}
                           onClick={() => void open(b.id, 'kanban')}
                         >
+                          <svg className="side-bicon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+                            <path d="M2.5 2.5h3v11h-3zM6.5 2.5h3v7h-3zM10.5 2.5h3v9h-3z" />
+                          </svg>
                           <span className="side-board-name">{b.name}</span>
-                          {b.id === activeBoardId && (
+                          {!docked && b.id === activeBoardId && (
                             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                               <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>

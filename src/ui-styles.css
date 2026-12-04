@@ -169,3 +169,6 @@ html[data-ui] .sidebar.is-docked { background: none; border: 0; border-radius: 0
 html[data-ui='glass'] .dock { background: color-mix(in srgb, var(--surface) 55%, transparent); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); border-right-color: var(--glass-edge); }
 html[data-ui] .sidebar.is-docked :is(.side-board-menu, .side-sub) { border-radius: 0; }
 html[data-ui] .sidebar.is-docked :is(.side-item, .side-prow-main, .side-add, .side-icon) { border-radius: 8px; }
+
+/* thanh bên cố định ở kiểu kính: nền đặc hơn để chữ dễ đọc */
+html[data-ui='glass'] .dock { background: color-mix(in srgb, var(--surface) 88%, transparent); }
