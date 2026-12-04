@@ -2,6 +2,7 @@
  * Trang Thời khóa biểu: lưới tuần gồm lịch học, lịch thi, ca làm; báo trùng giờ; gợi ý giờ trống để đăng ký ca làm.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { usePopover } from '../components/Social';
 import { useT, type TKey } from '../i18n';
 import { todayISO } from '../utils';
 import { EntryDialog, newDraft } from './EntryDialog';
@@ -35,6 +36,9 @@ import './timetable.css';
 const HOUR = 46; // chiều cao một giờ trên lưới (px)
 const KIND_KEY: Record<TtKind, TKey> = { class: 'tt.kind.class', exam: 'tt.kind.exam', work: 'tt.kind.work' };
 const ADD_KEY: Record<TtKind, TKey> = { class: 'tt.add.class', exam: 'tt.add.exam', work: 'tt.add.work' };
+const HINT_KEY: Record<TtKind, TKey> = { class: 'tt.add.classHint', exam: 'tt.add.examHint', work: 'tt.add.workHint' };
+/** Mốc giờ cách nhau 30 phút từ 05:00 đến 24:00 cho khung giờ có thể đi làm */
+const TIMES = Array.from({ length: 39 }, (_, i) => fromMin(5 * 60 + i * 30));
 
 type DialogState = { draft: TtDraft; id?: string } | null;
 
@@ -58,8 +62,11 @@ export function TimetablePage() {
   const drag = useRef<{ day: number; min: number; add: boolean; base: Set<string> } | null>(null);
   /** Vùng cuộn của trang, để tự cuộn khi kéo chọn gần mép */
   const scroller = useRef<HTMLDivElement>(null);
+  const scrollEl = useRef<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(nowMinutes);
+  const [addOpen, setAddOpen] = useState(false);
+  const addRef = usePopover(addOpen, () => setAddOpen(false));
   const today = todayISO();
 
   useEffect(() => {
@@ -159,7 +166,7 @@ export function TimetablePage() {
   const occLabel = (o: Occ) => `${o.entry.title} (${fromMin(o.start)}–${fromMin(o.end)})`;
   const weekLabel = isMonth
     ? fmtDay(month, { month: 'long', year: 'numeric' })
-    : `${fmtDay(days[0], { day: '2-digit', month: '2-digit' })} – ${fmtDay(days[6], { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+    : t('tt.weekOf', { range: `${fmtDay(days[0], { day: 'numeric', month: 'short' })} – ${fmtDay(days[6], { day: 'numeric', month: 'short', year: 'numeric' })}` });
   const isCurrent = isMonth ? month === monthStart(today) : week === mondayOf(today);
   const step = (n: number) => (isMonth ? setMonth(shiftMonth(month, n)) : setWeek(addDays(week, 7 * n)));
   const goToday = () => (isMonth ? setMonth(monthStart(today)) : setWeek(mondayOf(today)));
@@ -213,15 +220,20 @@ export function TimetablePage() {
     e.currentTarget.setPointerCapture(e.pointerId);
     const c = parseCell(key);
     drag.current = { ...c, add: !picked.has(key), base: new Set(picked) };
+    // Vùng cuộn thật sự là phần tử cha gần nhất có thể cuộn dọc (tuỳ bố cục trang)
+    let el: HTMLElement | null = e.currentTarget.parentElement;
+    while (el && !(el.scrollHeight > el.clientHeight && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    scrollEl.current = el ?? scroller.current;
     applyRect(c.day, c.min);
   };
   const onCellMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
     // Kéo tới gần mép trên / dưới vùng xem: tự cuộn để chọn tiếp
-    const box = scroller.current?.getBoundingClientRect();
-    if (box && scroller.current) {
-      if (e.clientY > box.bottom - 40) scroller.current.scrollTop += 16;
-      else if (e.clientY < box.top + 40) scroller.current.scrollTop -= 16;
+    const sc = scrollEl.current;
+    const box = sc?.getBoundingClientRect();
+    if (box && sc) {
+      if (e.clientY > box.bottom - 40) sc.scrollTop += 16;
+      else if (e.clientY < box.top + 40) sc.scrollTop -= 16;
     }
     const key = cellAt(e.clientX, e.clientY);
     if (key) {
@@ -232,21 +244,57 @@ export function TimetablePage() {
 
   return (
     <div className="tt" ref={scroller}>
-      <div className="tt-head">
-        <h1>{t('tt.title')}</h1>
-        <div className="tt-add">
-          {KINDS.map((k) => (
-            <button key={k} type="button" className={`btn sm tt-add-btn is-${k}`} onClick={() => openNew(k)}>
-              <i aria-hidden="true" />
-              {t(ADD_KEY[k])}
-            </button>
-          ))}
+      <header className="tt-head">
+        <div className="tt-titles">
+          <h1>{t('tt.title')}</h1>
+          <p className="tt-range">{weekLabel}</p>
         </div>
-      </div>
+        <div className="tt-actions">
+          <button type="button" className={`tt-btn${selecting ? ' is-on' : ''}`} aria-pressed={selecting} onClick={selecting ? stopSelect : startSelect}>
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 11.5h4M11.5 9.5v4" />
+            </svg>
+            {t(selecting ? 'tt.select.cancel' : 'tt.select')}
+          </button>
+          <div className="tt-addwrap" ref={addRef}>
+            <button type="button" className="tt-btn is-primary" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((v) => !v)}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              {t('tt.add')}
+              <svg className="tt-caret" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 6.5l4 4 4-4" />
+              </svg>
+            </button>
+            {addOpen && (
+              <div className="tt-menu" role="menu">
+                {KINDS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="menuitem"
+                    className={`tt-menu-item is-${k}`}
+                    onClick={() => {
+                      setAddOpen(false);
+                      openNew(k);
+                    }}
+                  >
+                    <i aria-hidden="true" />
+                    <span>
+                      <b>{t(ADD_KEY[k])}</b>
+                      <small>{t(HINT_KEY[k])}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
 
-      <div className="tt-bar">
+      <div className="tt-toolbar">
         <div className="tt-nav">
-          <div className="tt-mode" role="group" aria-label={t('tt.view')}>
+          <div className="tt-seg" role="group" aria-label={t('tt.view')}>
             <button type="button" className={!isMonth ? 'on' : ''} aria-pressed={!isMonth} onClick={() => setMode('week')}>
               {t('tt.view.week')}
             </button>
@@ -254,271 +302,299 @@ export function TimetablePage() {
               {t('tt.view.month')}
             </button>
           </div>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t(isMonth ? 'tt.prevMonth' : 'tt.prevWeek')}
-            title={t(isMonth ? 'tt.prevMonth' : 'tt.prevWeek')}
-            onClick={() => step(-1)}
-          >
-            ‹
-          </button>
-          <button type="button" className="btn ghost sm" disabled={isCurrent} onClick={goToday}>
-            {t(isMonth ? 'tt.thisMonth' : 'tt.thisWeek')}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t(isMonth ? 'tt.nextMonth' : 'tt.nextWeek')}
-            title={t(isMonth ? 'tt.nextMonth' : 'tt.nextWeek')}
-            onClick={() => step(1)}
-          >
-            ›
-          </button>
-          <strong className="tt-week">{weekLabel}</strong>
+          <div className="tt-step">
+            <button type="button" aria-label={t(isMonth ? 'tt.prevMonth' : 'tt.prevWeek')} title={t(isMonth ? 'tt.prevMonth' : 'tt.prevWeek')} onClick={() => step(-1)}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 3.5L5.5 8l4.5 4.5" />
+              </svg>
+            </button>
+            <button type="button" className="tt-today" disabled={isCurrent} onClick={goToday}>
+              {t(isMonth ? 'tt.thisMonth' : 'tt.thisWeek')}
+            </button>
+            <button type="button" aria-label={t(isMonth ? 'tt.nextMonth' : 'tt.nextWeek')} title={t(isMonth ? 'tt.nextMonth' : 'tt.nextWeek')} onClick={() => step(1)}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 3.5L10.5 8 6 12.5" />
+              </svg>
+            </button>
+          </div>
         </div>
-        <div className="tt-filters">
-          <button type="button" className={`btn sm tt-select-btn${selecting ? ' on' : ''}`} aria-pressed={selecting} onClick={selecting ? stopSelect : startSelect}>
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 11.5h4M11.5 9.5v4" />
-            </svg>
-            {t(selecting ? 'tt.select.cancel' : 'tt.select')}
-          </button>
+        <div className="tt-legend">
           {KINDS.map((k) => (
             <button
               key={k}
               type="button"
               aria-pressed={prefs.show[k]}
-              className={`tt-chip is-${k}${prefs.show[k] ? ' on' : ''}`}
+              className={`tt-key is-${k}${prefs.show[k] ? '' : ' is-off'}`}
+              title={t('tt.toggleKind')}
               onClick={() => prefs.set({ show: { ...prefs.show, [k]: !prefs.show[k] } })}
             >
               <i aria-hidden="true" />
               {t(KIND_KEY[k])}
             </button>
           ))}
-          <button type="button" aria-pressed={prefs.showFree} className={`tt-chip is-free${prefs.showFree ? ' on' : ''}`} onClick={() => prefs.set({ showFree: !prefs.showFree })}>
-            <i aria-hidden="true" />
+          <label className="tt-switch">
+            <input type="checkbox" checked={prefs.showFree} onChange={(e) => prefs.set({ showFree: e.target.checked })} />
+            <span aria-hidden="true" />
             {t('tt.showFree')}
-          </button>
+          </label>
         </div>
       </div>
 
-      <div className="tt-stats">
-        <div className="tt-stat is-class">
-          <small>{t('tt.stat.class')}</small>
+      <div className="tt-summary">
+        <div className="tt-metric is-class">
+          <span>{t('tt.stat.class')}</span>
           <b>{fmtDur(st.minutes.class)}</b>
         </div>
-        <div className="tt-stat is-work">
-          <small>{t('tt.stat.work')}</small>
+        <div className="tt-metric is-work">
+          <span>{t('tt.stat.work')}</span>
           <b>{fmtDur(st.minutes.work)}</b>
         </div>
-        <div className="tt-stat is-exam">
-          <small>{t('tt.stat.exam')}</small>
+        <div className="tt-metric is-exam">
+          <span>{t('tt.stat.exam')}</span>
           <b>{st.exams}</b>
         </div>
-        <div className={`tt-stat ${conflicts.length ? 'is-bad' : 'is-good'}`}>
-          <small>{t('tt.stat.clash')}</small>
+        <div className={`tt-metric ${conflicts.length ? 'is-bad' : 'is-ok'}`}>
+          <span>{t('tt.stat.clash')}</span>
           <b>{conflicts.length}</b>
         </div>
-        <div className="tt-stat is-free">
-          <small>{t('tt.stat.free')}</small>
+        <div className="tt-metric is-free">
+          <span>{t('tt.stat.free')}</span>
           <b>{fmtDur(freeTotal)}</b>
         </div>
       </div>
 
       {error && <p className="error">{error}</p>}
-      {loaded && entries.length === 0 && <p className="tt-empty">{t('tt.empty')}</p>}
 
       {selecting && (
         <div className="tt-selbar" role="region" aria-label={t('tt.select')}>
           <span>{picked.size ? t('tt.select.count', { n: runs.length, h: fmtDur(picked.size * 30) }) : t('tt.select.hint')}</span>
-          <button type="button" className="btn ghost sm" disabled={!picked.size} onClick={() => setPicked(new Set())}>
+          <button type="button" className="tt-btn" disabled={!picked.size} onClick={() => setPicked(new Set())}>
             {t('tt.select.clear')}
           </button>
-          <button type="button" className="btn ghost sm" onClick={stopSelect}>
+          <button type="button" className="tt-btn" onClick={stopSelect}>
             {t('tt.select.cancel')}
           </button>
-          <button type="button" className="btn primary sm" disabled={!picked.size} onClick={() => setSlotsOpen(true)}>
+          <button type="button" className="tt-btn is-primary" disabled={!picked.size} onClick={() => setSlotsOpen(true)}>
             {t('tt.select.confirm')}
           </button>
         </div>
       )}
 
       <div className="tt-main">
-        {isMonth ? (
-          <div className="tt-grid-wrap">
-            <div className="tt-month">
-              {range.slice(0, 7).map((date) => (
-                <div key={date} className="tt-mhead">
-                  {fmtDay(date, { weekday: 'short' })}
-                </div>
-              ))}
-              {range.map((date, i) => {
-                const occs = shown.filter((o) => o.date === date).sort((a, b) => a.start - b.start);
-                const out = date < month || date > mEnd;
-                const exam = occs.some((o) => o.entry.kind === 'exam');
-                const clash = clashDates.has(date);
-                const freeToday = date >= today && !out ? freeMin(i) : 0;
-                return (
-                  <div
-                    key={date}
-                    className={`tt-mcell${out ? ' is-out' : ''}${date === today ? ' is-today' : ''}${exam ? ' has-exam' : ''}${clash ? ' has-clash' : ''}`}
-                  >
-                    <div className="tt-mtop">
-                      <button type="button" className="tt-mday" title={t('tt.openWeek')} onClick={() => openWeekOf(date)}>
-                        {fmtDay(date, { day: 'numeric' })}
-                      </button>
-                      {clash && (
-                        <span className="tt-mflag" title={t('tt.clashTag')}>
-                          ⚠
-                        </span>
-                      )}
-                    </div>
-                    <div className="tt-mlist">
-                      {occs.slice(0, 3).map((o) => (
-                        <button
-                          key={o.key}
-                          type="button"
-                          className={`tt-mocc is-${o.entry.kind}${clashKeys.has(o.key) ? ' is-clash' : ''}`}
-                          title={`${t(KIND_KEY[o.entry.kind])}: ${occLabel(o)}${o.entry.location ? ` · ${o.entry.location}` : ''}`}
-                          onClick={() => openEdit(o.entry)}
-                        >
-                          <b>{fromMin(o.start)}</b>
-                          <span>{o.entry.title}</span>
-                        </button>
-                      ))}
-                      {occs.length > 3 && (
-                        <button type="button" className="tt-mmore" onClick={() => openWeekOf(date)}>
-                          {t('tt.more', { n: occs.length - 3 })}
-                        </button>
-                      )}
-                    </div>
-                    {prefs.showFree && freeToday > 0 && (
-                      <button
-                        type="button"
-                        className="tt-mfree"
-                        title={t('tt.free.add', { time: free[i].map((x) => `${fromMin(x.start)}–${fromMin(x.end)}`).join(', ') })}
-                        onClick={() => openNew('work', date, { start: fromMin(free[i][0].start), end: fromMin(free[i][0].end) })}
-                      >
-                        {t('tt.dayFree', { h: fmtDur(freeToday) })}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-        <div className="tt-grid-wrap">
-          <div
-            className={`tt-grid${selecting ? ' is-selecting' : ''}`}
-            style={{ '--hour': `${HOUR}px` } as CSSProperties}
-            onPointerDown={selecting ? onCellDown : undefined}
-            onPointerMove={selecting ? onCellMove : undefined}
-          >
-            <div className="tt-corner" />
-            {days.map((date) => (
-              <div key={date} className={`tt-dayhead${date === today ? ' is-today' : ''}`}>
-                <span>{fmtDay(date, { weekday: 'short' })}</span>
-                <b>{fmtDay(date, { day: 'numeric' })}</b>
+        <div className="tt-board">
+          {loaded && entries.length === 0 && !selecting && (
+            <div className="tt-start">
+              <span className="tt-start-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3.5" y="4.5" width="17" height="16" rx="3" />
+                  <path d="M3.5 9.5h17M9.5 9.5v11M15 9.5v11M8 2.5v4M16 2.5v4" />
+                </svg>
+              </span>
+              <h2>{t('tt.empty.title')}</h2>
+              <p>{t('tt.empty')}</p>
+              <div className="tt-start-actions">
+                <button type="button" className="tt-btn is-primary" onClick={() => openNew('class')}>
+                  {t('tt.add.class')}
+                </button>
+                <button type="button" className="tt-btn" onClick={() => openNew('exam')}>
+                  {t('tt.add.exam')}
+                </button>
               </div>
-            ))}
-
-            <div className="tt-hours" style={{ height: (hEnd - hStart) * HOUR }}>
-              {Array.from({ length: hEnd - hStart }, (_, i) => (
-                <span key={i} style={{ top: i * HOUR }}>
-                  {fromMin((hStart + i) * 60)}
-                </span>
-              ))}
             </div>
-            {days.map((date, di) => {
-              const dayOccs = shown.filter((o) => o.date === date);
-              const lay = layoutDay(dayOccs);
-              return (
-                <div
-                  key={date}
-                  className={`tt-col${date === today ? ' is-today' : ''}`}
-                  style={{ height: (hEnd - hStart) * HOUR }}
-                  onClick={selecting ? undefined : (e) => onColumnClick(e, date)}
-                  title={selecting ? undefined : t('tt.clickToAdd')}
-                >
-                  {prefs.showFree &&
-                    date >= today &&
-                    free[di].map((s) => (
-                      <button
-                        key={s.start}
-                        type="button"
-                        className="tt-free"
-                        style={{ top: top(s.start), height: top(s.end) - top(s.start) }}
-                        title={t('tt.free.add', { time: `${fromMin(s.start)}–${fromMin(s.end)}` })}
-                        onClick={() => openNew('work', date, { start: fromMin(s.start), end: fromMin(s.end) })}
-                      >
-                        <span>{fmtDur(s.end - s.start)}</span>
-                      </button>
-                    ))}
-                  {dayOccs.map((o) => {
-                    const l = lay.get(o.key)!;
-                    const clash = clashKeys.has(o.key);
-                    return (
-                      <button
-                        key={o.key}
-                        type="button"
-                        className={`tt-block is-${o.entry.kind}${clash ? ' is-clash' : ''}`}
-                        style={{ top: top(o.start), height: Math.max(top(o.end) - top(o.start), 20), left: `calc(${(l.lane / l.lanes) * 100}% + 2px)`, width: `calc(${100 / l.lanes}% - 4px)` }}
-                        title={`${t(KIND_KEY[o.entry.kind])}: ${occLabel(o)}${o.entry.location ? ` · ${o.entry.location}` : ''}${clash ? ` · ${t('tt.clashTag')}` : ''}`}
-                        onClick={() => openEdit(o.entry)}
-                      >
-                        <strong>
-                          {clash && <span aria-hidden="true">⚠ </span>}
-                          {o.entry.title}
-                        </strong>
-                        <small>
-                          {fromMin(o.start)}–{fromMin(o.end)}
-                          {o.entry.location ? ` · ${o.entry.location}` : ''}
-                        </small>
-                      </button>
-                    );
-                  })}
-                  {date === today && now >= hStart * 60 && now <= hEnd * 60 && <div className="tt-now" style={{ top: top(now) }} aria-hidden="true" />}
-                  {selecting && (
-                    <div className="tt-cells">
-                      {Array.from({ length: (hEnd - hStart) * 2 }, (_, i) => {
-                        const m = hStart * 60 + i * 30;
-                        const k = cellKey(date, m);
+          )}
+
+          {isMonth ? (
+            <div className="tt-scroll">
+              <div className="tt-month">
+                {range.slice(0, 7).map((date) => (
+                  <div key={date} className="tt-mhead">
+                    {fmtDay(date, { weekday: 'short' })}
+                  </div>
+                ))}
+                {range.map((date, i) => {
+                  const occs = shown.filter((o) => o.date === date).sort((a, b) => a.start - b.start);
+                  const out = date < month || date > mEnd;
+                  const exam = occs.some((o) => o.entry.kind === 'exam');
+                  const clash = clashDates.has(date);
+                  const freeToday = date >= today && !out ? freeMin(i) : 0;
+                  return (
+                    <div
+                      key={date}
+                      className={`tt-mcell${out ? ' is-out' : ''}${date < today ? ' is-past' : ''}${date === today ? ' is-today' : ''}${exam ? ' has-exam' : ''}${clash ? ' has-clash' : ''}`}
+                    >
+                      <div className="tt-mtop">
+                        <button type="button" className="tt-mday" title={t('tt.openWeek')} onClick={() => openWeekOf(date)}>
+                          {fmtDay(date, { day: 'numeric' })}
+                        </button>
+                        {clash && (
+                          <span className="tt-mflag" title={t('tt.clashTag')}>
+                            {t('tt.clashTag')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="tt-mlist">
+                        {occs.slice(0, 3).map((o) => (
+                          <button
+                            key={o.key}
+                            type="button"
+                            className={`tt-mocc is-${o.entry.kind}${clashKeys.has(o.key) ? ' is-clash' : ''}`}
+                            title={`${t(KIND_KEY[o.entry.kind])}: ${occLabel(o)}${o.entry.location ? ` · ${o.entry.location}` : ''}`}
+                            onClick={() => openEdit(o.entry)}
+                          >
+                            <i aria-hidden="true" />
+                            <b>{fromMin(o.start)}</b>
+                            <span>{o.entry.title}</span>
+                          </button>
+                        ))}
+                        {occs.length > 3 && (
+                          <button type="button" className="tt-mmore" onClick={() => openWeekOf(date)}>
+                            {t('tt.more', { n: occs.length - 3 })}
+                          </button>
+                        )}
+                      </div>
+                      {prefs.showFree && freeToday > 0 && (
+                        <button
+                          type="button"
+                          className="tt-mfree"
+                          title={t('tt.free.add', { time: free[i].map((x) => `${fromMin(x.start)}–${fromMin(x.end)}`).join(', ') })}
+                          onClick={() => openNew('work', date, { start: fromMin(free[i][0].start), end: fromMin(free[i][0].end) })}
+                        >
+                          {t('tt.dayFree', { h: fmtDur(freeToday) })}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="tt-scroll">
+              <div
+                className={`tt-grid${selecting ? ' is-selecting' : ''}`}
+                style={{ '--hour': `${HOUR}px` } as CSSProperties}
+                onPointerDown={selecting ? onCellDown : undefined}
+                onPointerMove={selecting ? onCellMove : undefined}
+              >
+                <div className="tt-corner" />
+                {days.map((date) => (
+                  <div key={date} className={`tt-dayhead${date === today ? ' is-today' : ''}${date < today ? ' is-past' : ''}`}>
+                    <span>{fmtDay(date, { weekday: 'short' })}</span>
+                    <b>{fmtDay(date, { day: 'numeric' })}</b>
+                  </div>
+                ))}
+
+                <div className="tt-hours" style={{ height: (hEnd - hStart) * HOUR }}>
+                  {Array.from({ length: hEnd - hStart }, (_, i) => (
+                    <span key={i} style={{ top: i * HOUR }}>
+                      {fromMin((hStart + i) * 60)}
+                    </span>
+                  ))}
+                </div>
+                {days.map((date, di) => {
+                  const dayOccs = shown.filter((o) => o.date === date);
+                  const lay = layoutDay(dayOccs);
+                  return (
+                    <div
+                      key={date}
+                      className={`tt-col${date === today ? ' is-today' : ''}${date < today ? ' is-past' : ''}`}
+                      style={{ height: (hEnd - hStart) * HOUR }}
+                      onClick={selecting ? undefined : (e) => onColumnClick(e, date)}
+                      title={selecting ? undefined : t('tt.clickToAdd')}
+                    >
+                      {prefs.showFree &&
+                        date >= today &&
+                        free[di].map((s) => (
+                          <button
+                            key={s.start}
+                            type="button"
+                            className="tt-free"
+                            style={{ top: top(s.start) + 2, height: top(s.end) - top(s.start) - 4 }}
+                            title={t('tt.free.add', { time: `${fromMin(s.start)}–${fromMin(s.end)}` })}
+                            onClick={() => openNew('work', date, { start: fromMin(s.start), end: fromMin(s.end) })}
+                          >
+                            <span>
+                              + {fromMin(s.start)}–{fromMin(s.end)}
+                            </span>
+                          </button>
+                        ))}
+                      {dayOccs.map((o) => {
+                        const l = lay.get(o.key)!;
+                        const clash = clashKeys.has(o.key);
+                        const h = top(o.end) - top(o.start);
                         return (
-                          <div
-                            key={m}
-                            data-cell={k}
-                            className={`tt-cell${picked.has(k) ? ' on' : ''}${m % 60 ? ' is-half' : ''}`}
-                            style={{ top: (i * HOUR) / 2, height: HOUR / 2 }}
-                            title={`${fromMin(m)}–${fromMin(Math.min(m + 30, 24 * 60 - 1))}`}
-                          />
+                          <button
+                            key={o.key}
+                            type="button"
+                            className={`tt-block is-${o.entry.kind}${clash ? ' is-clash' : ''}${h < 34 ? ' is-short' : ''}`}
+                            style={{ top: top(o.start) + 1, height: Math.max(h - 2, 18), left: `calc(${(l.lane / l.lanes) * 100}% + 3px)`, width: `calc(${100 / l.lanes}% - 6px)` }}
+                            title={`${t(KIND_KEY[o.entry.kind])}: ${occLabel(o)}${o.entry.location ? ` · ${o.entry.location}` : ''}${clash ? ` · ${t('tt.clashTag')}` : ''}`}
+                            onClick={() => openEdit(o.entry)}
+                          >
+                            <strong>{o.entry.title}</strong>
+                            <small>
+                              {fromMin(o.start)}–{fromMin(o.end)}
+                              {o.entry.location ? ` · ${o.entry.location}` : ''}
+                            </small>
+                            {clash && <em className="tt-clash-tag">{t('tt.clashTag')}</em>}
+                          </button>
                         );
                       })}
+                      {date === today && now >= hStart * 60 && now <= hEnd * 60 && <div className="tt-now" style={{ top: top(now) }} aria-hidden="true" />}
+                      {selecting && (
+                        <div className="tt-cells">
+                          {Array.from({ length: (hEnd - hStart) * 2 }, (_, i) => {
+                            const m = hStart * 60 + i * 30;
+                            const k = cellKey(date, m);
+                            return (
+                              <div
+                                key={m}
+                                data-cell={k}
+                                className={`tt-cell${picked.has(k) ? ' on' : ''}${m % 60 ? ' is-half' : ''}`}
+                                style={{ top: (i * HOUR) / 2, height: HOUR / 2 }}
+                                title={`${fromMin(m)}–${fromMin(Math.min(m + 30, 24 * 60 - 1))}`}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
-        )}
 
         <aside className="tt-side">
-          <section className={`tt-panel${conflicts.length ? ' is-bad' : ''}`}>
-            <h2>{t(isMonth ? 'tt.clash.titleMonth' : 'tt.clash.title')}</h2>
+          <section className={`tt-card${conflicts.length ? ' is-bad' : ''}`}>
+            <header>
+              <h2>{t(isMonth ? 'tt.clash.titleMonth' : 'tt.clash.title')}</h2>
+              {conflicts.length > 0 && <span className="tt-badge is-bad">{conflicts.length}</span>}
+            </header>
             {conflicts.length === 0 ? (
-              <p className="tt-muted">{t('tt.clash.none')}</p>
+              <p className="tt-okline">
+                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="8" cy="8" r="6.2" />
+                  <path d="M5.4 8.2l1.8 1.8 3.4-3.6" />
+                </svg>
+                {t('tt.clash.none')}
+              </p>
             ) : (
-              <ul className="tt-list">
+              <ul className="tt-items">
                 {conflicts.map((c) => {
                   const work = c.a.entry.kind === 'work' ? c.a : c.b;
                   const other = work === c.a ? c.b : c.a;
                   return (
                     <li key={`${c.a.key}|${c.b.key}`}>
                       <button type="button" onClick={() => openEdit(work.entry)}>
-                        <b>{fmtDay(c.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}</b>
-                        <span>{t('tt.clash.item', { a: occLabel(work), b: occLabel(other) })}</span>
+                        <span className="tt-datebox">
+                          <small>{fmtDay(c.date, { weekday: 'short' })}</small>
+                          <b>{fmtDay(c.date, { day: 'numeric' })}</b>
+                        </span>
+                        <span className="tt-itemtext">
+                          <b>{work.entry.title}</b>
+                          <small>{t('tt.clash.with', { b: occLabel(other) })}</small>
+                        </span>
                       </button>
                     </li>
                   );
@@ -527,17 +603,30 @@ export function TimetablePage() {
             )}
           </section>
 
-          <section className="tt-panel">
-            <h2>{t('tt.free.title')}</h2>
-            {isMonth && <p className="tt-muted">{t('tt.free.monthHint')}</p>}
+          <section className="tt-card">
+            <header>
+              <h2>{t('tt.free.title')}</h2>
+            </header>
             <div className="tt-prefs">
               <label>
-                <span>{t('tt.free.window')}</span>
-                <span className="tt-prefs-range">
-                  <input type="time" step={1800} value={prefs.from} onChange={(e) => e.target.value && prefs.set({ from: e.target.value })} />
-                  –
-                  <input type="time" step={1800} value={prefs.to} onChange={(e) => e.target.value && prefs.set({ to: e.target.value })} />
-                </span>
+                <span>{t('tt.free.from')}</span>
+                <select value={prefs.from} onChange={(e) => prefs.set({ from: e.target.value })}>
+                  {TIMES.slice(0, -1).map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>{t('tt.free.to')}</span>
+                <select value={prefs.to} onChange={(e) => prefs.set({ to: e.target.value })}>
+                  {TIMES.slice(1).map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 <span>{t('tt.free.min')}</span>
@@ -560,42 +649,53 @@ export function TimetablePage() {
                 </select>
               </label>
             </div>
-            {!isMonth && <p className="tt-muted">{t('tt.free.hint')}</p>}
+            <p className="tt-muted">{t(isMonth ? 'tt.free.monthHint' : 'tt.free.hint')}</p>
             {!isMonth && (
-            <ul className="tt-freelist">
-              {days.map((date, di) => (
-                <li key={date} className={date < today ? 'is-past' : ''}>
-                  <b>{fmtDay(date, { weekday: 'short', day: '2-digit', month: '2-digit' })}</b>
-                  <span className="tt-slots">
-                    {free[di].length === 0 ? (
-                      <em>{t('tt.free.none')}</em>
-                    ) : (
-                      free[di].map((s) => (
-                        <button key={s.start} type="button" className="tt-slot" onClick={() => openNew('work', date, { start: fromMin(s.start), end: fromMin(s.end) })}>
-                          {fromMin(s.start)}–{fromMin(s.end)}
-                        </button>
-                      ))
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
+              <ul className="tt-freelist">
+                {days.map((date, di) =>
+                  date < today ? null : (
+                    <li key={date}>
+                      <span className="tt-fday">{fmtDay(date, { weekday: 'short', day: '2-digit', month: '2-digit' })}</span>
+                      <span className="tt-slots">
+                        {free[di].length === 0 ? (
+                          <em>{t('tt.free.none')}</em>
+                        ) : (
+                          free[di].map((s) => (
+                            <button key={s.start} type="button" className="tt-slot" onClick={() => openNew('work', date, { start: fromMin(s.start), end: fromMin(s.end) })}>
+                              {fromMin(s.start)}–{fromMin(s.end)}
+                            </button>
+                          ))
+                        )}
+                      </span>
+                    </li>
+                  ),
+                )}
+                {days[6] < today && <li className="tt-muted">{t('tt.free.pastWeek')}</li>}
+              </ul>
             )}
           </section>
 
-          <section className="tt-panel">
-            <h2>{t('tt.exams.title')}</h2>
+          <section className="tt-card">
+            <header>
+              <h2>{t('tt.exams.title')}</h2>
+            </header>
             {exams.length === 0 ? (
               <p className="tt-muted">{t('tt.exams.none')}</p>
             ) : (
-              <ul className="tt-list">
+              <ul className="tt-items">
                 {exams.map((o) => (
                   <li key={o.key}>
                     <button type="button" onClick={() => openEdit(o.entry)}>
-                      <b>{fmtDay(o.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}</b>
-                      <span>
-                        {occLabel(o)}
-                        {o.entry.location ? ` · ${o.entry.location}` : ''}
+                      <span className="tt-datebox is-exam">
+                        <small>{fmtDay(o.date, { weekday: 'short' })}</small>
+                        <b>{fmtDay(o.date, { day: 'numeric' })}</b>
+                      </span>
+                      <span className="tt-itemtext">
+                        <b>{o.entry.title}</b>
+                        <small>
+                          {fmtDay(o.date, { day: 'numeric', month: 'short' })} · {fromMin(o.start)}–{fromMin(o.end)}
+                          {o.entry.location ? ` · ${o.entry.location}` : ''}
+                        </small>
                       </span>
                     </button>
                   </li>
