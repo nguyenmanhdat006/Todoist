@@ -30,6 +30,12 @@ export async function saveEntry(draft: TtDraft, id?: string) {
   useTimetable.setState({ entries, loaded: true });
 }
 
+/** Lưu nhiều mục một lần (nhập từ file) */
+export async function importEntries(drafts: TtDraft[]) {
+  const { entries } = await api.importTimetable(drafts);
+  useTimetable.setState({ entries, loaded: true });
+}
+
 export async function removeEntry(id: string) {
   const { entries } = await api.deleteTimetable(id);
   useTimetable.setState({ entries, loaded: true });
@@ -45,6 +51,7 @@ export function ttErrKey(e: unknown): TKey {
     tt_range: 'tt.err.range',
     tt_date: 'tt.err.date',
     tt_limit: 'tt.err.limit',
+    tt_import: 'tt.imp.err.tooMany',
   };
   return map[code] ?? 'tt.err.server';
 }

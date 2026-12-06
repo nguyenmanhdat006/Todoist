@@ -2,7 +2,7 @@
  * Thời khóa biểu cá nhân: lịch học, lịch thi, ca làm. Mỗi người chỉ đọc / sửa lịch của chính mình.
  * Kiểm tra trùng giờ làm ở trình duyệt (cần thấy cả tuần cùng lúc); máy chủ chỉ kiểm tra dữ liệu hợp lệ.
  */
-import { db } from './db.js';
+import { db, tx } from './db.js';
 import { HttpError } from './http.js';
 
 export type TtKind = 'class' | 'exam' | 'work';
@@ -109,5 +109,36 @@ export async function updateEntry(me: string, id: string, body: unknown): Promis
 export async function deleteEntry(me: string, id: string): Promise<TtEntry[]> {
   const { rowCount } = await db().query('delete from timetable_entries where id = $1 and user_id = $2', [id, me]);
   if (!rowCount) throw new HttpError(404, 'tt_not_found');
+  return listTimetable(me);
+}
+
+/** Số mục tối đa cho một lần nhập file */
+const MAX_IMPORT = 300;
+
+/**
+ * Nhập nhiều mục một lần (từ file Excel / CSV): kiểm tra hết trước, lưu trong một giao dịch — hoặc lưu tất cả, hoặc không lưu gì.
+ * Mục hỏng trả lỗi 400 kèm vị trí (index) để màn hình chỉ ra đúng dòng.
+ */
+export async function importEntries(me: string, body: unknown): Promise<TtEntry[]> {
+  const raw = (body as { entries?: unknown } | null)?.entries;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_IMPORT) bad('tt_import');
+  const items = raw.map((x, index) => {
+    try {
+      return readEntry(x);
+    } catch (e) {
+      if (e instanceof HttpError) throw new HttpError(400, e.code, { index });
+      throw e;
+    }
+  });
+  await tx(async (c) => {
+    const { rows } = await c.query<{ n: number }>('select count(*)::int as n from timetable_entries where user_id = $1', [me]);
+    if ((rows[0]?.n ?? 0) + items.length > MAX_ENTRIES) bad('tt_limit');
+    for (const e of items)
+      await c.query(
+        `insert into timetable_entries (user_id, kind, title, location, note, repeat, weekdays, start_date, end_date, start_time, end_time, parity)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [me, e.kind, e.title, e.location, e.note, e.repeat, e.weekdays, e.startDate, e.endDate, e.startTime, e.endTime, e.parity],
+      );
+  });
   return listTimetable(me);
 }

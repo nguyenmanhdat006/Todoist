@@ -288,3 +288,49 @@
   .tt-switch { margin-left: 0; padding-left: 0; border-left: 0; }
   .tt-start { top: 70px; }
 }
+
+/* nhập từ Excel / CSV */
+.tt-menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.tt-menu-item.is-import svg { flex: none; margin-top: 3px; color: var(--muted); }
+.tt-start-link { margin-top: 4px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--blue); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tt-start-link:hover { text-decoration: underline; }
+.tt-imp-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--fg-2); }
+.tt-imp-steps li span { margin-right: 8px; }
+.tt-imp-steps .btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; border: 1px solid var(--line-strong); }
+.tt-drop {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 18px; border: 1.5px dashed var(--line-strong); border-radius: 14px;
+  background: color-mix(in srgb, var(--fg) 3%, transparent); color: var(--fg); font: inherit; text-align: center; cursor: pointer; transition: border-color 0.12s, background 0.12s;
+}
+.tt-drop svg { color: var(--blue); }
+.tt-drop b { font-size: 14px; font-weight: 600; }
+.tt-drop small { max-width: 440px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.tt-drop:hover, .tt-drop.is-over { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 7%, transparent); }
+.tt-imp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tt-imp-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.tt-imp-head .btn { border: 1px solid var(--line-strong); }
+.tt-imp-sum { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-imp-sum span { padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+.tt-imp-sum .is-ok { color: color-mix(in srgb, #10b981 80%, var(--fg)); background: color-mix(in srgb, #10b981 12%, transparent); }
+.tt-imp-sum .is-err { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.tt-imp-sum .is-skip { color: var(--fg-2); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.tt-imp-rows { list-style: none; margin: 0; padding: 0; max-height: min(46vh, 380px); overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
+.tt-imp-rows li { display: grid; grid-template-columns: auto 58px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.tt-imp-rows li:first-child { border-top: 0; }
+.tt-imp-rows li.is-exists, .tt-imp-rows li.is-dup { opacity: 0.6; }
+.tt-imp-rows li.is-error { background: color-mix(in srgb, var(--danger) 5%, transparent); }
+.tt-imp-line { font-size: 11.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tt-imp-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tt-imp-main b { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-imp-main b small { font-size: 11px; font-weight: 600; color: var(--muted); }
+.tt-imp-main > small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.tt-imp-main .tt-imp-err { color: var(--danger); }
+.tt-imp-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; }
+.tt-imp-dot.is-class { background: #3b82f6; }
+.tt-imp-dot.is-exam { background: #ef4444; }
+.tt-imp-dot.is-work { background: #10b981; }
+.tt-imp-badge { padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.tt-imp-badge.is-ok { color: color-mix(in srgb, #10b981 80%, var(--fg)); background: color-mix(in srgb, #10b981 12%, transparent); }
+.tt-imp-badge.is-ok.has-clash { color: color-mix(in srgb, #f59e0b 85%, var(--fg)); background: color-mix(in srgb, #f59e0b 15%, transparent); }
+.tt-imp-badge.is-error { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.tt-imp-badge.is-exists, .tt-imp-badge.is-dup { color: var(--fg-2); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+@media (max-width: 560px) { .tt-imp-rows li { grid-template-columns: auto minmax(0, 1fr) auto; } .tt-imp-line { display: none; } }

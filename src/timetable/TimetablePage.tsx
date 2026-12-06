@@ -7,6 +7,7 @@ import { useT, type TKey } from '../i18n';
 import { todayISO } from '../utils';
 import { EntryDialog, newDraft } from './EntryDialog';
 import { SlotsDialog } from './SlotsDialog';
+import { ImportDialog } from './ImportDialog';
 import {
   addDays,
   cellKey,
@@ -66,6 +67,7 @@ export function TimetablePage() {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(nowMinutes);
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const addRef = usePopover(addOpen, () => setAddOpen(false));
   const today = todayISO();
 
@@ -286,6 +288,24 @@ export function TimetablePage() {
                     </span>
                   </button>
                 ))}
+                <div className="tt-menu-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tt-menu-item is-import"
+                  onClick={() => {
+                    setAddOpen(false);
+                    setImportOpen(true);
+                  }}
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 2H4.5A1.5 1.5 0 003 3.5v9A1.5 1.5 0 004.5 14h7a1.5 1.5 0 001.5-1.5V6zM9 2v4h4M5.5 9h5M5.5 11.5h5" />
+                  </svg>
+                  <span>
+                    <b>{t('tt.imp.menu')}</b>
+                    <small>{t('tt.imp.menuHint')}</small>
+                  </span>
+                </button>
               </div>
             )}
           </div>
@@ -403,6 +423,9 @@ export function TimetablePage() {
                   {t('tt.add.exam')}
                 </button>
               </div>
+              <button type="button" className="tt-start-link" onClick={() => setImportOpen(true)}>
+                {t('tt.imp.orImport')}
+              </button>
             </div>
           )}
 
@@ -719,6 +742,7 @@ export function TimetablePage() {
           }}
         />
       )}
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
       {dialog && <EntryDialog key={dialog.id ?? 'new'} initial={dialog.draft} id={dialog.id} onClose={() => setDialog(null)} />}
     </div>
   );

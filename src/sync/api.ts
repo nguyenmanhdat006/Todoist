@@ -247,6 +247,7 @@ export const api = {
   addTimetable: (e: TtDraft) => call<{ entries: TtEntry[] }>('POST', '/api/timetable', e),
   updateTimetable: (id: string, e: TtDraft) => call<{ entries: TtEntry[] }>('PATCH', `/api/timetable/${id}`, e),
   deleteTimetable: (id: string) => call<{ entries: TtEntry[] }>('DELETE', `/api/timetable/${id}`),
+  importTimetable: (entries: TtDraft[]) => call<{ entries: TtEntry[] }>('POST', '/api/timetable/import', { entries }),
   projectLinks: (id: string) => call<{ links: ProjectLink[] }>('GET', `/api/projects/${id}/links`),
   addLink: (id: string, kind: 'doc' | 'report', url: string, title: string) =>
     call<{ link: ProjectLink }>('POST', `/api/projects/${id}/links`, { kind, url, title }),

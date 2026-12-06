@@ -25,7 +25,7 @@ import { addComment, deleteComment, editComment, listActivity } from './_lib/act
 import { readBoard, writeBoard } from './_lib/board.js';
 import { backupBoard, backupFileName, getBackupFile, listProjectBackups, readReason } from './_lib/backup.js';
 import { readOverview } from './_lib/overview.js';
-import { createEntry, deleteEntry, listTimetable, updateEntry } from './_lib/timetable.js';
+import { createEntry, deleteEntry, importEntries, listTimetable, updateEntry } from './_lib/timetable.js';
 import { db } from './_lib/db.js';
 import {
   acceptFriend,
@@ -665,6 +665,15 @@ app.post(
   requireUser,
   route(async (req, res) => {
     res.status(201).json({ entries: await createEntry(req.user!.id, req.body) });
+  }),
+);
+
+// Nhập nhiều mục một lần (từ file Excel / CSV)
+app.post(
+  '/api/timetable/import',
+  requireUser,
+  route(async (req, res) => {
+    res.status(201).json({ entries: await importEntries(req.user!.id, req.body) });
   }),
 );
 
