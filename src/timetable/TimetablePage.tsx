@@ -468,7 +468,9 @@ export function TimetablePage() {
                             onClick={() => openEdit(o.entry)}
                           >
                             <i aria-hidden="true" />
-                            <b>{fromMin(o.start)}</b>
+                            <b>
+                              {fromMin(o.start)}–{fromMin(o.end)}
+                            </b>
                             <span>{o.entry.title}</span>
                           </button>
                         ))}
