@@ -72,10 +72,13 @@ export interface TtPrefs {
   mode: 'week' | 'month';
   /** Đã tắt thẻ hướng dẫn bắt đầu */
   hideStart: boolean;
+  /** Mục tiêu số buổi làm mỗi tuần: ít nhất / nhiều nhất */
+  shiftMin: number;
+  shiftMax: number;
 }
 
 const PREFS_KEY = 'tm-tt';
-const DEFAULTS: TtPrefs = { from: '07:00', to: '22:00', minLen: 120, buffer: 30, showFree: true, show: { class: true, exam: true, work: true }, mode: 'week', hideStart: false };
+const DEFAULTS: TtPrefs = { from: '07:00', to: '22:00', minLen: 120, buffer: 30, showFree: true, show: { class: true, exam: true, work: true }, mode: 'week', hideStart: false, shiftMin: 5, shiftMax: 6 };
 
 function readPrefs(): TtPrefs {
   try {

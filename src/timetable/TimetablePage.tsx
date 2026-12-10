@@ -11,7 +11,12 @@ import { ImportDialog } from './ImportDialog';
 import {
   addDays,
   cellKey,
+  countShifts,
   findConflicts,
+  shiftStatus,
+  SHIFTS,
+  workShifts,
+  type Shift,
   groupRuns,
   fmtDur,
   freeSlots,
@@ -130,8 +135,20 @@ export function TimetablePage() {
     [range, all, winFrom, winTo, prefs.minLen, prefs.buffer],
   );
   const freeMin = (i: number) => free[i].reduce((m, x) => m + x.end - x.start, 0);
-  // Chỉ tính giờ trống từ hôm nay trở đi (ngày đã qua không đăng ký ca được nữa)
-  const freeTotal = range.reduce((n, date, i) => (date < today || !inScope(date) ? n : n + freeMin(i)), 0);
+  // Buổi làm (sáng / chiều / tối) theo từng tuần của khoảng đang xem, so với mục tiêu mỗi tuần
+  const shifts = useMemo(() => workShifts(all), [all]);
+  const weeks = useMemo(() => {
+    const out: { from: string; to: string; n: number }[] = [];
+    for (let i = 0; i + 6 < range.length; i += 7) out.push({ from: range[i], to: range[i + 6], n: countShifts(shifts, range[i], range[i + 6]) });
+    return out;
+  }, [range, shifts]);
+  const sMin = prefs.shiftMin;
+  const sMax = Math.max(prefs.shiftMax, prefs.shiftMin);
+  const viewWeek = weeks[0];
+  const viewStatus = viewWeek ? shiftStatus(viewWeek.n, sMin, sMax) : 'ok';
+  // Chỉ cảnh báo những tuần chưa qua hết (tuần đã qua thì không sửa được nữa)
+  const shortWeeks = weeks.filter((w) => w.to >= today && shiftStatus(w.n, sMin, sMax) === 'short');
+  const monthShifts = countShifts(shifts, month, mEnd);
 
   // Khung giờ hiện trên lưới: đủ chứa khung đi làm và mọi buổi trong tuần
   const hStart = Math.max(0, Math.min(Math.floor(winFrom / 60), ...shown.map((o) => Math.floor(o.start / 60))));
@@ -170,6 +187,9 @@ export function TimetablePage() {
     ? fmtDay(month, { month: 'long', year: 'numeric' })
     : t('tt.weekOf', { range: `${fmtDay(days[0], { day: 'numeric', month: 'short' })} – ${fmtDay(days[6], { day: 'numeric', month: 'short', year: 'numeric' })}` });
   const isCurrent = isMonth ? month === monthStart(today) : week === mondayOf(today);
+  const weekName = week === mondayOf(today) ? t('tt.shift.thisWeek') : t('tt.weekOf', { range: `${fmtDay(days[0], { day: 'numeric', month: 'short' })} – ${fmtDay(days[6], { day: 'numeric', month: 'short' })}` });
+  const shortRange = (a: string, b: string) => `${fmtDay(a, { day: 'numeric', month: 'numeric' })} – ${fmtDay(b, { day: 'numeric', month: 'numeric' })}`;
+  const SHIFT_KEY: Record<Shift, TKey> = { morning: 'tt.shift.morning', afternoon: 'tt.shift.afternoon', evening: 'tt.shift.evening' };
   const step = (n: number) => (isMonth ? setMonth(shiftMonth(month, n)) : setWeek(addDays(week, 7 * n)));
   const goToday = () => (isMonth ? setMonth(monthStart(today)) : setWeek(mondayOf(today)));
   // Từ ô ngày trong chế độ tháng: mở tuần chứa ngày đó
@@ -377,13 +397,52 @@ export function TimetablePage() {
           <span>{t('tt.stat.clash')}</span>
           <b>{conflicts.length}</b>
         </div>
-        <div className="tt-metric is-free">
-          <span>{t('tt.stat.free')}</span>
-          <b>{fmtDur(freeTotal)}</b>
-        </div>
+        {isMonth ? (
+          <div className={`tt-metric ${shortWeeks.length ? 'is-warn' : 'is-good'}`}>
+            <span>{t('tt.stat.shifts')}</span>
+            <b>
+              {monthShifts}
+              <small>{shortWeeks.length ? t('tt.shift.monthShort', { n: shortWeeks.length }) : t('tt.shift.monthOk')}</small>
+            </b>
+          </div>
+        ) : (
+          <div className={`tt-metric ${viewStatus === 'short' ? 'is-warn' : viewStatus === 'over' ? 'is-over' : 'is-good'}`}>
+            <span>{t('tt.stat.shifts')}</span>
+            <b>
+              {viewWeek?.n ?? 0}
+              <small>/ {sMin === sMax ? sMin : `${sMin}–${sMax}`}</small>
+            </b>
+          </div>
+        )}
       </div>
 
       {error && <p className="error">{error}</p>}
+
+      {!isMonth && viewWeek && viewWeek.to >= today && viewStatus !== 'ok' && (
+        <div className={`tt-alert is-${viewStatus}`} role="status">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 2.2L14.4 13.4H1.6zM8 6.6v3M8 11.6v.1" />
+          </svg>
+          <span>
+            {viewStatus === 'short'
+              ? t('tt.shift.short', { week: weekName, n: viewWeek.n, m: sMin - viewWeek.n, min: sMin, max: sMax })
+              : t('tt.shift.over', { week: weekName, n: viewWeek.n, max: sMax })}
+          </span>
+          {viewStatus === 'short' && (
+            <button type="button" className="tt-btn" onClick={() => openNew('work')}>
+              {t('tt.add.work')}
+            </button>
+          )}
+        </div>
+      )}
+      {isMonth && shortWeeks.length > 0 && (
+        <div className="tt-alert is-short" role="status">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 2.2L14.4 13.4H1.6zM8 6.6v3M8 11.6v.1" />
+          </svg>
+          <span>{t('tt.shift.monthAlert', { n: shortWeeks.length, min: sMin })}</span>
+        </div>
+      )}
 
       {selecting && (
         <div className="tt-selbar" role="region" aria-label={t('tt.select')}>
@@ -594,6 +653,80 @@ export function TimetablePage() {
         </div>
 
         <aside className="tt-side">
+          <section className={`tt-card tt-shifts${(isMonth ? shortWeeks.length : viewStatus === 'short' && viewWeek && viewWeek.to >= today) ? ' is-warn' : ''}`}>
+            <header>
+              <h2>{t(isMonth ? 'tt.shift.titleMonth' : 'tt.shift.title')}</h2>
+              {!isMonth && viewWeek && (
+                <span className={`tt-badge is-${viewStatus}`}>
+                  {viewWeek.n}/{sMin === sMax ? sMin : `${sMin}–${sMax}`}
+                </span>
+              )}
+            </header>
+            {!isMonth && viewWeek ? (
+              <>
+                <div className="tt-meter" role="img" aria-label={t('tt.shift.meter', { n: viewWeek.n, min: sMin, max: sMax })}>
+                  {Array.from({ length: Math.max(sMax, viewWeek.n) }, (_, i) => (
+                    <i key={i} className={`${i < viewWeek.n ? 'on' : ''}${i === sMin - 1 ? ' is-min' : ''}${i >= sMax ? ' is-extra' : ''}`} />
+                  ))}
+                </div>
+                <ul className="tt-shiftdays">
+                  {days.map((date) => {
+                    const set = shifts.get(date);
+                    return (
+                      <li key={date} className={date < today ? 'is-past' : ''}>
+                        <span className="tt-fday">
+                          {fmtDay(date, { weekday: 'short' })} {fmtDay(date, { day: 'numeric', month: 'numeric' })}
+                        </span>
+                        <span className="tt-shiftchips">
+                          {SHIFTS.map((sh) => (
+                            <span key={sh} className={`tt-shiftchip${set?.has(sh) ? ' on' : ''}`}>
+                              {t(SHIFT_KEY[sh])}
+                            </span>
+                          ))}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <ul className="tt-weeks">
+                {weeks.map((w) => {
+                  const st2 = shiftStatus(w.n, sMin, sMax);
+                  return (
+                    <li key={w.from} className={`is-${st2}${w.to < today ? ' is-past' : ''}`}>
+                      <button type="button" onClick={() => openWeekOf(w.from)}>
+                        <span>{shortRange(w.from, w.to)}</span>
+                        <b>{t('tt.shift.count', { n: w.n })}</b>
+                        <i aria-hidden="true">{st2 === 'short' ? '!' : st2 === 'over' ? '↑' : '✓'}</i>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="tt-target">
+              <span>{t('tt.shift.target')}</span>
+              <select value={sMin} aria-label={t('tt.shift.targetMin')} onChange={(e) => prefs.set({ shiftMin: Number(e.target.value), shiftMax: Math.max(Number(e.target.value), prefs.shiftMax) })}>
+                {Array.from({ length: 14 }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <span>–</span>
+              <select value={sMax} aria-label={t('tt.shift.targetMax')} onChange={(e) => prefs.set({ shiftMax: Number(e.target.value) })}>
+                {Array.from({ length: 21 - sMin + 1 }, (_, i) => i + sMin).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <span>{t('tt.shift.perWeek')}</span>
+            </div>
+            <p className="tt-muted">{t('tt.shift.rule')}</p>
+          </section>
+
           <section className={`tt-card${conflicts.length ? ' is-bad' : ''}`}>
             <header>
               <h2>{t(isMonth ? 'tt.clash.titleMonth' : 'tt.clash.title')}</h2>

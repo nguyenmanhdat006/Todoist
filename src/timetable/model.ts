@@ -250,3 +250,39 @@ export function runsToDrafts(runs: Run[], base: Pick<TtDraft, 'kind' | 'title' |
     };
   });
 }
+
+/* ---------- buổi làm (sáng / chiều / tối) ---------- */
+
+export type Shift = 'morning' | 'afternoon' | 'evening';
+export const SHIFTS: Shift[] = ['morning', 'afternoon', 'evening'];
+/** Khung của từng buổi (phút trong ngày): sáng trước 12:00, chiều 12:00–18:00, tối sau 18:00 */
+export const SHIFT_WINDOW: Record<Shift, [number, number]> = { morning: [0, 12 * 60], afternoon: [12 * 60, 18 * 60], evening: [18 * 60, 24 * 60] };
+/** Ca làm phủ ít nhất bấy nhiêu phút trong một buổi thì tính là làm buổi đó */
+export const SHIFT_MIN_OVERLAP = 60;
+
+/** Các buổi đi làm của từng ngày (hai ca trong cùng một buổi chỉ tính một buổi) */
+export function workShifts(occs: Occ[]): Map<string, Set<Shift>> {
+  const out = new Map<string, Set<Shift>>();
+  for (const o of occs) {
+    if (o.entry.kind !== 'work') continue;
+    for (const s of SHIFTS) {
+      const [a, b] = SHIFT_WINDOW[s];
+      if (Math.min(o.end, b) - Math.max(o.start, a) >= SHIFT_MIN_OVERLAP) {
+        const set = out.get(o.date) ?? new Set<Shift>();
+        set.add(s);
+        out.set(o.date, set);
+      }
+    }
+  }
+  return out;
+}
+
+/** Tổng số buổi làm từ ngày from tới ngày to (tính cả hai đầu) */
+export function countShifts(shifts: Map<string, Set<Shift>>, from: string, to: string): number {
+  let n = 0;
+  for (const [date, set] of shifts) if (date >= from && date <= to) n += set.size;
+  return n;
+}
+
+/** Trạng thái so với mục tiêu số buổi mỗi tuần */
+export const shiftStatus = (n: number, min: number, max: number): 'short' | 'ok' | 'over' => (n < min ? 'short' : n > max ? 'over' : 'ok');

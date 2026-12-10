@@ -6,8 +6,8 @@ import { useFocus } from '../focus/store';
 import { fmtMinutes } from '../focus/store';
 import { toISODate } from '../utils';
 import { HomeStats } from './HomeStats';
-import { addDays, findConflicts, fmtDur, mondayOf, occurrences, stats } from '../timetable/model';
-import { loadTimetable, useTimetable } from '../timetable/store';
+import { addDays, countShifts, findConflicts, mondayOf, occurrences, workShifts } from '../timetable/model';
+import { loadTimetable, useTimetable, useTtPrefs } from '../timetable/store';
 
 export function HomeModules({ open, overdue }: { open: number; overdue: number }) {
   const t = useT();
@@ -21,8 +21,10 @@ export function HomeModules({ open, overdue }: { open: number; overdue: number }
   const tt = useMemo(() => {
     const mon = mondayOf(toISODate(new Date()));
     const occs = occurrences(ttEntries, mon, addDays(mon, 6));
-    return { work: stats(occs).minutes.work, clash: findConflicts(occs).length };
+    return { shifts: countShifts(workShifts(occs), mon, addDays(mon, 6)), clash: findConflicts(occs).length };
   }, [ttEntries]);
+  const shiftMin = useTtPrefs((s) => s.shiftMin);
+  const shiftMax = useTtPrefs((s) => Math.max(s.shiftMax, s.shiftMin));
   return (
     <div className="home">
       <h2 className="home-title">{t('home.pick')}</h2>
@@ -53,7 +55,7 @@ export function HomeModules({ open, overdue }: { open: number; overdue: number }
           </span>
           <span className="home-name">{t('home.tt.title')}</span>
           <span className="home-desc">{t('home.tt.desc')}</span>
-          <span className={`home-meta${tt.clash ? ' is-bad' : ''}`}>{t('home.tt.meta', { work: fmtDur(tt.work), clash: tt.clash })}</span>
+          <span className={`home-meta${tt.clash || tt.shifts < shiftMin ? ' is-bad' : ''}`}>{t('home.tt.meta', { n: tt.shifts, target: shiftMin === shiftMax ? shiftMin : `${shiftMin}–${shiftMax}`, clash: tt.clash })}</span>
           <span className="home-go">
             {t('home.open')}
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
