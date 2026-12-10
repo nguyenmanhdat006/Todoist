@@ -16,6 +16,7 @@ import {
   shiftStatus,
   SHIFTS,
   workShifts,
+  dayParts,
   type Shift,
   groupRuns,
   fmtDur,
@@ -137,6 +138,8 @@ export function TimetablePage() {
   const freeMin = (i: number) => free[i].reduce((m, x) => m + x.end - x.start, 0);
   // Buổi làm (sáng / chiều / tối) theo từng tuần của khoảng đang xem, so với mục tiêu mỗi tuần
   const shifts = useMemo(() => workShifts(all), [all]);
+  // Ô tháng: tô nửa trái (sáng) / nửa phải (chiều) / vạch dưới (tối) theo loại lịch của buổi đó
+  const parts = useMemo(() => dayParts(shown), [shown]);
   const weeks = useMemo(() => {
     const out: { from: string; to: string; n: number }[] = [];
     for (let i = 0; i + 6 < range.length; i += 7) out.push({ from: range[i], to: range[i + 6], n: countShifts(shifts, range[i], range[i + 6]) });
@@ -190,6 +193,15 @@ export function TimetablePage() {
   const weekName = week === mondayOf(today) ? t('tt.shift.thisWeek') : t('tt.weekOf', { range: `${fmtDay(days[0], { day: 'numeric', month: 'short' })} – ${fmtDay(days[6], { day: 'numeric', month: 'short' })}` });
   const shortRange = (a: string, b: string) => `${fmtDay(a, { day: 'numeric', month: 'numeric' })} – ${fmtDay(b, { day: 'numeric', month: 'numeric' })}`;
   const SHIFT_KEY: Record<Shift, TKey> = { morning: 'tt.shift.morning', afternoon: 'tt.shift.afternoon', evening: 'tt.shift.evening' };
+  const partColor = (k?: TtKind) => (k ? `var(--tt-${k})` : 'transparent');
+  const partStyle = (p?: Partial<Record<Shift, TtKind>>) =>
+    ({ '--am': partColor(p?.morning), '--pm': partColor(p?.afternoon), '--ev': partColor(p?.evening) }) as CSSProperties;
+  const partTitle = (p?: Partial<Record<Shift, TtKind>>) =>
+    p
+      ? SHIFTS.filter((sh) => p[sh])
+          .map((sh) => `${t(SHIFT_KEY[sh])}: ${t(KIND_KEY[p[sh]!])}`)
+          .join(' · ')
+      : undefined;
   const step = (n: number) => (isMonth ? setMonth(shiftMonth(month, n)) : setWeek(addDays(week, 7 * n)));
   const goToday = () => (isMonth ? setMonth(monthStart(today)) : setWeek(mondayOf(today)));
   // Từ ô ngày trong chế độ tháng: mở tuần chứa ngày đó
@@ -506,6 +518,8 @@ export function TimetablePage() {
                     <div
                       key={date}
                       className={`tt-mcell${out ? ' is-out' : ''}${date < today ? ' is-past' : ''}${date === today ? ' is-today' : ''}${exam ? ' has-exam' : ''}${clash ? ' has-clash' : ''}`}
+                      style={partStyle(parts.get(date))}
+                      title={partTitle(parts.get(date))}
                     >
                       <div className="tt-mtop">
                         <button type="button" className="tt-mday" title={t('tt.openWeek')} onClick={() => openWeekOf(date)}>
@@ -552,6 +566,21 @@ export function TimetablePage() {
                     </div>
                   );
                 })}
+              </div>
+              <div className="tt-mlegend">
+                <span className="tt-mlegend-cell" aria-hidden="true">
+                  <i className="is-am" />
+                  <i className="is-pm" />
+                </span>
+                <span>{t('tt.legend.halves')}</span>
+                <span className="tt-mlegend-keys">
+                  {KINDS.map((k) => (
+                    <span key={k} className={`is-${k}`}>
+                      <i aria-hidden="true" />
+                      {t(KIND_KEY[k])}
+                    </span>
+                  ))}
+                </span>
               </div>
             </div>
           ) : (

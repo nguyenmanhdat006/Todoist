@@ -286,3 +286,21 @@ export function countShifts(shifts: Map<string, Set<Shift>>, from: string, to: s
 
 /** Trạng thái so với mục tiêu số buổi mỗi tuần */
 export const shiftStatus = (n: number, min: number, max: number): 'short' | 'ok' | 'over' => (n < min ? 'short' : n > max ? 'over' : 'ok');
+
+/** Thứ tự ưu tiên khi một buổi có nhiều loại lịch: thi > làm > học */
+const PART_RANK: Record<TtKind, number> = { exam: 3, work: 2, class: 1 };
+
+/** Mỗi ngày: buổi sáng / chiều / tối đang có loại lịch gì (để tô màu theo nửa ô) */
+export function dayParts(occs: Occ[]): Map<string, Partial<Record<Shift, TtKind>>> {
+  const out = new Map<string, Partial<Record<Shift, TtKind>>>();
+  for (const o of occs)
+    for (const s of SHIFTS) {
+      const [a, b] = SHIFT_WINDOW[s];
+      if (Math.min(o.end, b) - Math.max(o.start, a) < SHIFT_MIN_OVERLAP) continue;
+      const parts = out.get(o.date) ?? {};
+      const cur = parts[s];
+      if (!cur || PART_RANK[o.entry.kind] > PART_RANK[cur]) parts[s] = o.entry.kind;
+      out.set(o.date, parts);
+    }
+  return out;
+}
